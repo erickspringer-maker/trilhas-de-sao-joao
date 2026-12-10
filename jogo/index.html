@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#252a1d">
+  <meta name="description" content="Uma corrida pelo casario, pela Maria Fumaça e pela paisagem da Serra do Lenheiro.">
+  <title>Trilhas de São João</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="simulation.js"></script>
+  <script defer src="train.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-train" viewBox="0 0 24 24"><path d="M3 16V9h4v4h3V7h8v6h3v3H3Zm7-9V4h5v3m4 7 3 2M6 16v3m7-3v3m5-3v3"/></symbol>
+    <symbol id="ic-town" viewBox="0 0 24 24"><path d="M3 20v-9l4-4 4 4v9m2 0v-7l4-4 4 4v7M5 20h14m-12 0v-5h2v5m7-4h2"/></symbol>
+    <symbol id="ic-mine" viewBox="0 0 24 24"><path d="m2 19 8-13 4 6 3-4 5 11H2Zm6 0v-4a3 3 0 0 1 6 0v4m-7-8 3 2 2-3"/></symbol>
+    <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="ic-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="ic-up" viewBox="0 0 24 24"><path d="m5 14 7-7 7 7m-7-7v12"/></symbol>
+    <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
+    <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="ic-muted" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/></symbol>
+    <symbol id="ic-ticket" viewBox="0 0 24 24"><path d="M3 7h18v4a1 1 0 0 0 0 2v4H3v-4a1 1 0 0 0 0-2V7Zm12 2v1m0 2v1m0 2v1"/></symbol>
+  </svg>
+
+  <main class="arcade">
+    <section class="stage" id="stage" data-view="intro" tabindex="-1" aria-label="Área de jogo">
+      <img class="cover" src="../arte/01-cena-de-corrida.png" alt="" fetchpriority="high">
+      <canvas id="world" aria-hidden="true"></canvas>
+      <div class="edge-light" aria-hidden="true"></div>
+
+      <div class="hud" id="hud" hidden>
+        <div class="hud-row">
+          <div class="location">
+            <span class="location-mark" aria-hidden="true"></span>
+            <span id="district">Estação</span>
+          </div>
+          <div class="hud-actions">
+            <button type="button" class="icon-button sound-button" id="sound-button" aria-label="Som do jogo" aria-pressed="true" title="Silenciar som (M)">
+              <svg aria-hidden="true"><use id="sound-icon" href="#ic-sound"/></svg>
+            </button>
+            <button type="button" class="icon-button pause-button" id="pause-button" aria-label="Pausar corrida" title="Pausar (Esc)">
+              <svg aria-hidden="true"><use href="#ic-pause"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="hud-row stats-bar">
+          <div class="score">
+            <span class="metric-label">Pontos</span>
+            <strong id="points">0</strong>
+          </div>
+          <div class="travel">
+            <span class="metric-label" id="ticket-progress">Bilhetes</span>
+            <div class="stamp-row" aria-hidden="true">
+              <span class="stamp" data-ticket="station"><svg><use href="#ic-train"/></svg></span>
+              <span class="stamp" data-ticket="town"><svg><use href="#ic-town"/></svg></span>
+              <span class="stamp" data-ticket="mine"><svg><use href="#ic-mine"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="notice" id="notice" hidden></div>
+      <p class="visually-hidden" id="announcement" role="status"></p>
+
+      <div class="touch-controls" id="controls" hidden>
+        <button type="button" class="icon-button touch-button" data-action="left" aria-label="Mover à esquerda">
+          <svg aria-hidden="true"><use href="#ic-left"/></svg>
+        </button>
+        <button type="button" class="icon-button touch-button touch-jump" data-action="jump" aria-label="Pular">
+          <svg aria-hidden="true"><use href="#ic-up"/></svg><span>Pular</span>
+        </button>
+        <button type="button" class="icon-button touch-button" data-action="right" aria-label="Mover à direita">
+          <svg aria-hidden="true"><use href="#ic-right"/></svg>
+        </button>
+      </div>
+
+      <section class="panel intro" id="intro" aria-labelledby="game-title">
+        <div class="intro-content">
+          <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
+          <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
+          <p class="intro-subtitle">Corra pelo casario e colecione bilhetes até o Lenheiro.</p>
+          <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
+          <p class="input-hint hint-touch">Deslize para os lados e para cima.</p>
+          <p class="input-hint hint-keys">Setas para mover · Espaço para pular</p>
+        </div>
+      </section>
+
+      <section class="panel curtain" id="paused" aria-labelledby="pause-title" hidden>
+        <div class="dialog">
+          <h2 id="pause-title">Em pausa</h2>
+          <button type="button" class="primary-button" id="resume">Continuar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
+          <button type="button" class="text-button" id="pause-menu">Voltar ao início</button>
+        </div>
+      </section>
+
+      <section class="panel curtain" id="finished" aria-labelledby="finish-title" hidden>
+        <div class="dialog">
+          <p class="eyebrow" id="record-label" hidden>Novo recorde</p>
+          <h2 id="finish-title">Fim da corrida</h2>
+          <dl class="results">
+            <div><dt>Pontos</dt><dd id="result-score">0</dd></div>
+            <div><dt>Distância</dt><dd id="result-distance">0 m</dd></div>
+            <div><dt>Bilhetes</dt><dd id="result-tickets">0</dd></div>
+            <div><dt>Recorde</dt><dd id="result-best">0</dd></div>
+          </dl>
+          <button type="button" class="primary-button" id="restart">Jogar de novo <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
+          <button type="button" class="text-button" id="finish-menu">Voltar ao início</button>
+        </div>
+      </section>
+      <noscript>Ative o JavaScript no navegador para jogar.</noscript>
+    </section>
+
+    <aside class="field-guide" aria-label="Guia do jogo">
+      <div class="guide-emblem" aria-hidden="true"><svg><use href="#ic-train"/></svg></div>
+      <section class="guide-block">
+        <h2>Como jogar</h2>
+        <dl class="key-guide">
+          <div><dt>Trocar de faixa</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
+          <div><dt>Pular</dt><dd><kbd>Espaço</kbd></dd></div>
+          <div><dt>Pausar</dt><dd><kbd>Esc</kbd></dd></div>
+        </dl>
+      </section>
+      <section class="guide-block">
+        <h2>Cartão de viagem</h2>
+        <p>Colete os três bilhetes na mesma corrida para ganhar 150 pontos.</p>
+        <ul class="places">
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-train"/></svg></span> Estação</li>
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-town"/></svg></span> Casario</li>
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-mine"/></svg></span> Mina de ouro</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

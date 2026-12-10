@@ -1,0 +1,280 @@
+(() => {
+  "use strict";
+
+  const sim = globalThis.TrilhasSim;
+  const sound = globalThis.TrilhasAudio.createAudio();
+  const world = document.getElementById("world");
+  const renderer = globalThis.TrilhasRender.createRenderer(world);
+  const byId = (id) => document.getElementById(id);
+  const stage = byId("stage");
+  const views = { intro: byId("intro"), paused: byId("paused"), finished: byId("finished") };
+  const buttons = { intro: byId("start"), paused: byId("resume"), finished: byId("restart") };
+  const hud = byId("hud");
+  const controls = byId("controls");
+  const points = byId("points");
+  const district = byId("district");
+  const ticketProgress = byId("ticket-progress");
+  const soundButton = byId("sound-button");
+  const soundIcon = byId("sound-icon");
+  const notice = byId("notice");
+  const announcement = byId("announcement");
+  const stamps = stage.querySelectorAll(".stamp[data-ticket]");
+  const numbers = new Intl.NumberFormat("pt-BR");
+  const scoreKey = "trilhas-de-sao-joao.best-score";
+  const mutedKey = "trilhas-de-sao-joao.sound-muted";
+
+  const storedScore = Number(readSetting(scoreKey));
+  let best = Number.isSafeInteger(storedScore) && storedScore > 0 ? storedScore : 0;
+  let muted = readSetting(mutedKey) === "true";
+  let run = sim.createRun(1);
+  let view = "intro";
+  let frameId = 0;
+  let previousTime = 0;
+  let noticeUntil = 0;
+  let gesture = null;
+
+  function readSetting(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSetting(key, value) {
+    try {
+      localStorage.setItem(key, String(value));
+    } catch {
+      // Storage may be unavailable in private browsing or on some file URLs.
+    }
+  }
+
+  function refreshSoundButton() {
+    sound.setMuted(muted);
+    soundButton.setAttribute("aria-pressed", String(!muted));
+    soundButton.title = muted ? "Ativar som (M)" : "Silenciar som (M)";
+    soundIcon.setAttribute("href", muted ? "#ic-muted" : "#ic-sound");
+  }
+
+  function toggleSound() {
+    muted = !muted;
+    saveSetting(mutedKey, muted);
+    refreshSoundButton();
+    if (!muted && view === "running") sound.activate();
+  }
+
+  function setView(nextView) {
+    view = nextView;
+    stage.dataset.view = nextView;
+    for (const [name, panel] of Object.entries(views)) {
+      panel.hidden = name !== nextView;
+    }
+    const running = nextView === "running";
+    hud.hidden = !running;
+    controls.hidden = !running;
+    if (!running) {
+      sound.pause();
+      gesture = null;
+      notice.hidden = true;
+      noticeUntil = 0;
+      if (frameId) cancelAnimationFrame(frameId);
+      frameId = 0;
+    }
+    (buttons[nextView] || stage).focus({ preventScroll: true });
+  }
+
+  function refreshHud() {
+    const score = numbers.format(run.score);
+    if (points.textContent !== score) points.textContent = score;
+
+    const place = sim.DISTRICTS[sim.districtAt(run.distance)];
+    if (district.textContent !== place.name) {
+      district.textContent = place.name;
+      announcement.textContent = place.name + ". " + place.subtitle;
+    }
+
+    const progress = "Bilhetes " + run.stamps.length + "/3";
+    if (ticketProgress.textContent !== progress) ticketProgress.textContent = progress;
+    for (const stamp of stamps) {
+      stamp.classList.toggle("collected", run.stamps.includes(stamp.dataset.ticket));
+    }
+  }
+
+  function showNotice(message, time) {
+    notice.textContent = message;
+    notice.hidden = false;
+    noticeUntil = time + 1700;
+    announcement.textContent = message;
+  }
+
+  function finish() {
+    const newRecord = run.score > best;
+    if (newRecord) {
+      best = run.score;
+      saveSetting(scoreKey, best);
+    }
+    byId("record-label").hidden = !newRecord;
+    byId("result-score").textContent = numbers.format(run.score);
+    byId("result-distance").textContent = numbers.format(Math.floor(run.distance)) + " m";
+    byId("result-tickets").textContent = numbers.format(run.tickets);
+    byId("result-best").textContent = numbers.format(best);
+    setView("finished");
+    announcement.textContent = "Fim da corrida. " + numbers.format(run.score) + " pontos.";
+  }
+
+  function tick(now) {
+    frameId = 0;
+    if (view !== "running") return;
+
+    const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+    previousTime = now;
+    sim.step(run, dt);
+    sound.update(run, dt);
+    renderer.draw(run);
+    refreshHud();
+
+    if (run.ended) {
+      sound.play("hit");
+      finish();
+      return;
+    }
+    if (run.event === "card") {
+      sound.play("card");
+      showNotice("Cartão completo · +150 pontos", now);
+    } else if (run.event === "ticket") {
+      sound.play("ticket");
+    }
+    if (noticeUntil && now >= noticeUntil) {
+      noticeUntil = 0;
+      notice.hidden = true;
+    }
+    frameId = requestAnimationFrame(tick);
+  }
+
+  function beginFrames() {
+    setView("running");
+    previousTime = performance.now();
+    frameId = requestAnimationFrame(tick);
+  }
+
+  function resume() {
+    sound.activate();
+    sound.resume();
+    beginFrames();
+  }
+
+  function start() {
+    run = sim.createRun(Math.floor(Math.random() * 0x100000000));
+    refreshHud();
+    sound.activate();
+    sound.start();
+    beginFrames();
+    showNotice("Pule a caixa baixa ou mude de faixa.", previousTime);
+  }
+
+  function input(action) {
+    if (view !== "running") return;
+    if (action === "jump") {
+      if (sim.jump(run)) sound.play("jump");
+      return;
+    }
+    sim.move(run, action === "left" ? -1 : 1);
+  }
+
+  function togglePause() {
+    if (view === "running") {
+      setView("paused");
+    } else if (view === "paused") {
+      resume();
+    }
+  }
+
+  buttons.intro.addEventListener("click", start);
+  buttons.paused.addEventListener("click", resume);
+  buttons.finished.addEventListener("click", start);
+  byId("pause-menu").addEventListener("click", () => setView("intro"));
+  byId("finish-menu").addEventListener("click", () => setView("intro"));
+  byId("pause-button").addEventListener("click", togglePause);
+  soundButton.addEventListener("click", toggleSound);
+  refreshSoundButton();
+
+  for (const button of controls.querySelectorAll("[data-action]")) {
+    let handledTouch = false;
+    button.addEventListener("pointerdown", (event) => {
+      handledTouch = event.pointerType !== "mouse" && event.isPrimary;
+      if (!handledTouch) return;
+      event.preventDefault();
+      input(button.dataset.action);
+    });
+    button.addEventListener("click", (event) => {
+      if (!handledTouch || event.detail === 0) input(button.dataset.action);
+      handledTouch = false;
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (event.code === "KeyM") {
+      event.preventDefault();
+      toggleSound();
+      return;
+    }
+    if (event.key === "Escape" && (view === "running" || view === "paused")) {
+      event.preventDefault();
+      togglePause();
+      return;
+    }
+    if (view !== "running") return;
+    const actions = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "jump" };
+    const spaceToJump = event.code === "Space" && !(event.target instanceof HTMLButtonElement);
+    const action = spaceToJump ? "jump" : actions[event.key];
+    if (action) {
+      event.preventDefault();
+      input(action);
+    }
+  });
+
+  stage.addEventListener("pointerdown", (event) => {
+    if (view !== "running" || event.pointerType === "mouse" || gesture || event.target.closest("button")) return;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    stage.setPointerCapture(event.pointerId);
+  });
+
+  function handleSwipe(event) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    gesture = null;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      input(dx < 0 ? "left" : "right");
+    } else if (dy < 0) {
+      input("jump");
+    }
+  }
+
+  function clearGesture(event) {
+    if (gesture?.id === event.pointerId) gesture = null;
+  }
+
+  stage.addEventListener("pointermove", handleSwipe);
+  stage.addEventListener("pointerup", (event) => {
+    handleSwipe(event);
+    clearGesture(event);
+  });
+  stage.addEventListener("pointercancel", clearGesture);
+  stage.addEventListener("lostpointercapture", clearGesture);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && view === "running") setView("paused");
+  });
+
+  function resize() {
+    renderer.resize();
+    renderer.draw(run);
+  }
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(stage);
+  resize();
+})();
