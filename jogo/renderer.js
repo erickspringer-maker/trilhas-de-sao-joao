@@ -750,9 +750,210 @@
       }
     }
 
+    function walkable(item) {
+      return item.kind === "gap" || item.kind === "ramp" || item.kind === "platform";
+    }
+
+    function trackFace(left, right, near, far, low, high, material) {
+      polygon([
+        project(left, far, high), project(right, far, high),
+        project(right, near, low), project(left, near, low),
+      ], material);
+    }
+
+    function laneLimits(item, inset) {
+      return [item.lane - 0.5 + inset, item.lane + 0.5 - inset];
+    }
+
+    function gap(item, distance) {
+      const entry = item.z - distance;
+      const near = Math.max(-4.39, entry);
+      const far = entry + item.length;
+      if (far <= near) return;
+      const [left, right] = laneLimits(item, 0.026);
+      const pit = -item.height;
+      const rim = [project(left, near), project(right, near), project(right, far), project(left, far)];
+      polygon(rim, "#342c24");
+
+      // Keep every face of the excavation inside the footprint of the missing stones.
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(...rim[0].slice(0, 2));
+      for (const [x, y] of rim.slice(1)) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.clip();
+      trackFace(left, right, near, far, pit, pit, "#4b4234");
+      polygon([project(left, near), project(left, far), project(left, far, pit), project(left, near, pit)], "#6e5842");
+      polygon([project(right, near), project(right, far), project(right, far, pit), project(right, near, pit)], "#413629");
+      panel(left, right, far, pit, 0, "#644f3e");
+      for (const stratum of [0.25, 0.48, 0.74]) {
+        const altitude = pit * stratum;
+        line([
+          project(left, far, altitude),
+          project(left + 0.27, far, altitude + stratum * 0.04),
+          project(right - 0.31, far, altitude - stratum * 0.06),
+          project(right, far, altitude + stratum * 0.02),
+        ], stratum > 0.5 ? "#b48e6469" : "#211e1a84", 1);
+      }
+      for (let index = 0; index < 5; index += 1) {
+        const salt = item.z * 0.13 + index * 37.6;
+        const point = left + 0.10 + (right - left - 0.20) * noise(salt);
+        const depth = Math.max(near, entry + item.length * (0.17 + noise(salt + 2) * 0.68));
+        const [x, y, scale] = project(point, depth, pit + 0.03);
+        ellipse(x, y, meter * scale * 0.12, meter * scale * 0.031, index % 2 ? "#7a6251" : "#2b2721", 0.15);
+      }
+      if (entry >= -4.39) {
+        trackFace(left, right, near, Math.min(far, near + item.length * 0.40), 0, pit * 0.35, "#201a155e");
+      }
+      ctx.restore();
+
+      line([project(left, near), project(left, far), project(right, far), project(right, near)], "#d9a878", 1.40);
+      if (entry >= -4.37) {
+        trackFace(left, right, Math.max(-4.39, entry - 0.31), entry, 0.017, 0.017, "#766351");
+        line([project(left, entry, 0.02), project(right, entry, 0.02)], "#f0b96d", 1.5);
+      }
+      trackFace(left, right, far, far + 0.29, 0.016, 0.016, "#9f805e");
+      line([project(left, far, 0.025), project(right, far, 0.025)], "#efd4a2", 1.15);
+    }
+
+    function deckPiece(left, right, near, far, h1, h2, colors) {
+      polygon([project(left, near), project(left, far), project(left, far, h2), project(left, near, h1)], colors.side);
+      polygon([project(right, near), project(right, far), project(right, far, h2), project(right, near, h1)], colors.shade);
+      trackFace(left, right, near, far, h1, h2, colors.top);
+    }
+
+    function climbingArrow(lane, depth, height, ascent) {
+      const [x, y, scale] = project(lane, depth, height + 0.019);
+      const size = meter * scale;
+      const sign = ascent ? -1 : 1;
+      polygon([
+        [x - size * 0.30, y + sign * size * 0.035], [x, y + sign * size * 0.13],
+        [x + size * 0.30, y + sign * size * 0.035], [x + size * 0.26, y - sign * size * 0.03],
+        [x, y + sign * size * 0.035], [x - size * 0.26, y - sign * size * 0.03],
+      ], "#f6d88f");
+    }
+
+    function ramp(item, distance) {
+      const start = item.z - distance;
+      const [left, right] = laneLimits(item, 0.042);
+      const plateau = start + item.length - item.descent;
+      const sections = [
+        [start, start + item.ascent, 0, item.height, { side: "#80654a", shade: "#563d30", top: "#b18055" }],
+        [start + item.ascent, plateau, item.height, item.height, { side: "#805637", shade: "#593d2d", top: "#c49a68" }],
+        [plateau, start + item.length, item.height, 0, { side: "#705239", shade: "#503b30", top: "#956c49" }],
+      ];
+      const clipping = -4.38;
+      for (let index = sections.length - 1; index >= 0; index -= 1) {
+        const [entry, far, h1, h2, palette] = sections[index];
+        const near = Math.max(clipping, entry);
+        if (far <= near) continue;
+        const heightAt = (depth) => h1 + (h2 - h1) * (depth - entry) / (far - entry);
+        deckPiece(left, right, near, far, heightAt(near), h2, palette);
+        for (let depth = far - 0.09; depth > near; depth -= 0.61) {
+          const floor = heightAt(depth);
+          line([project(left + 0.012, depth, floor + 0.026), project(right - 0.012, depth, floor + 0.026)], "#60453290", 0.9);
+          const seam = Math.min(far, depth + 0.05);
+          line([project(left + 0.018, seam, heightAt(seam) + 0.026),
+            project(right - 0.018, seam, heightAt(seam) + 0.026)], "#e9bd886e", 0.83);
+        }
+        line([project(left + 0.009, near, heightAt(near) + 0.045),
+          project(left + 0.009, far, h2 + 0.045)], "#e9b478", 1.45);
+        line([project(right - 0.009, near, heightAt(near) + 0.045),
+          project(right - 0.009, far, h2 + 0.045)], "#4e372d", 1.42);
+        const middle = (entry + far) * 0.5;
+        if (index !== 1 && middle > near) climbingArrow(item.lane, middle, heightAt(middle), index === 0);
+      }
+    }
+
+    function platform(item, distance) {
+      const entry = item.z - distance;
+      const near = Math.max(-4.38, entry);
+      const far = entry + item.length;
+      if (far <= near) return;
+      const [left, right] = laneLimits(item, 0.049);
+      const top = item.height;
+      deckPiece(left, right, near, far, top, top, { side: "#65493a", shade: "#3f352a", top: "#a98260" });
+      for (let depth = far - 0.12; depth > near; depth -= 0.59) {
+        line([project(left + 0.012, depth, top + 0.025), project(right - 0.012, depth, top + 0.025)], "#604433", 1.04);
+        line([project(left + 0.028, depth + 0.045, top + 0.031), project(right - 0.023, depth + 0.045, top + 0.031)], "#d8ac79", 0.9);
+      }
+      if (entry >= -4.38) {
+        panel(left, right, near, 0, top, "#593c2d");
+        panel(left + 0.046, right - 0.047, near - 0.003, 0.08, top - 0.055, "#976441");
+        for (const fraction of [0.36, 0.67]) {
+          const height = top * fraction;
+          line([project(left, near, height), project(right, near, height)], "#574132", 1.3);
+        }
+        for (const edge of [left, right - 0.078]) {
+          panel(edge, edge + 0.078, near - 0.008, 0.02, top, "#bb8d5e");
+        }
+        panel(left, right, near - 0.013, Math.max(0.058, top - 0.13), top + 0.042, "#d7a77c");
+      }
+      line([project(left, near, top + 0.025), project(left, far, top + 0.025)], "#dfb68c", 1.43);
+      const middle = (entry + far) * 0.5;
+      if (middle > near) climbingArrow(item.lane, middle, top, true);
+    }
+
+    function stonePier(left, right, near, far, height) {
+      const thickness = 0.11;
+      const [base, upper] = [Math.max(0.22, height * 0.36), height * 0.75];
+      sidePanel(left, near, far, 0, height, "#9c8169");
+      sidePanel(right, near, far, 0, height, "#5b4a40");
+      panel(left, right, near, 0, height, "#c7a789");
+      panel(left - 0.026, right + 0.027, near, 0, thickness, "#9e7b62");
+      panel(left - 0.022, right + 0.022, near, height - thickness, height, "#d1b795");
+      for (const cut of [base, upper]) {
+        line([project(left, near, cut), project(right, near, cut)], "#7c6553", 1.0);
+      }
+    }
+
+    function arch(item, distance) {
+      const entry = item.z - distance;
+      const near = Math.max(-4.38, entry);
+      const far = entry + item.length;
+      if (far <= near) return;
+      const [left, right] = laneLimits(item, 0.027);
+      const clear = item.height;
+      const crown = clear + 0.39;
+      const thickness = 0.087;
+      const inset = Math.min(far, near + 0.43);
+      const end = Math.max(near, far - 0.40);
+      trackFace(left + thickness * 0.75, right - thickness * 0.55, near, far, 0.006, 0.006, "#2c201875");
+      stonePier(left, left + thickness, end, far, crown);
+      stonePier(right - thickness, right, end, far, crown);
+      sidePanel(left, near, far, clear, crown, "#aa856a");
+      sidePanel(right, near, far, clear, crown, "#5c493b");
+      trackFace(left, right, near, far, crown, crown, "#ba997a");
+      for (let seam = far - 0.25; seam > near + 0.025; seam -= 0.48) {
+        line([project(left, seam, crown + 0.03), project(right, seam, crown + 0.03)], "#e7c69f8c", 0.83);
+      }
+      if (entry < -4.38) return;
+      stonePier(left, left + thickness, near, inset, crown);
+      stonePier(right - thickness, right, near, inset, crown);
+      const bevel = (right - left) * 0.19;
+      polygon([
+        project(left, near, crown), project(right, near, crown),
+        project(right, near, clear - 0.07), project(right - bevel, near, clear + 0.044),
+        project(left + bevel, near, clear + 0.044), project(left, near, clear - 0.07),
+      ], "#cfab86");
+      panel(left - 0.018, right + 0.018, near - 0.007, crown - 0.076, crown + 0.023, "#e4be96");
+      panel(item.lane - 0.22, item.lane + 0.22, near - 0.01, clear + 0.08, crown - 0.08, "#81382a");
+      const [px, py, scale] = project(item.lane, near - 0.02, clear + 0.24);
+      const size = Math.max(1, meter * scale);
+      for (const dx of [-0.18, 0.18]) {
+        line([[px + size * (dx - 0.122), py - size * 0.061],
+          [px + size * dx, py + size * 0.050], [px + size * (dx + 0.122), py - size * 0.061]], "#ffe0a0", Math.max(0.6, size * 0.06));
+      }
+    }
+
+
     function entity(item, distance) {
+      if (item.kind === "arch") {
+        arch(item, distance);
+        return;
+      }
       const depth = item.z - distance;
-      const [x, y, factor] = project(item.lane, depth);
+      const [x, y, factor] = project(item.lane, depth, item.elevation ?? 0);
       const s = meter * factor / 34;
       ctx.save();
       ctx.translate(x, y);
@@ -767,14 +968,17 @@
       ctx.restore();
     }
 
-    function leg(x, swing, behind, airborne) {
-      const heelX = x + swing * 5.5 + (airborne ? (behind ? -6 : 7) : 0);
-      const heelY = (behind ? 48 : 52) - Math.abs(swing) * 9 - (airborne ? (behind ? 7 : 12) : 0);
+    function leg(x, swing, behind, airborne, crouching) {
+      const stride = crouching ? 3.4 : 5.5;
+      const heelX = x + swing * stride + (airborne ? (behind ? -6 : 7) : 0);
+      const heelY = crouching ? 53 - Math.abs(swing) * 3 : (behind ? 48 : 52) - Math.abs(swing) * 9 - (airborne ? (behind ? 7 : 12) : 0);
+      const kneeX = x + swing * 3 + (airborne ? 2 : 0) + (crouching ? (behind ? -4 : 8) : 0);
+      const kneeY = crouching ? 39 : 29;
       const upper = behind ? "#535339" : "#626348";
       const skin = behind ? "#ae6942" : "#c98754";
       ctx.lineCap = "round";
-      line([[x, 17], [x + swing * 3 + (airborne ? 2 : 0), 29]], upper, 12);
-      line([[x + swing * 3, 30], [heelX, heelY - 2]], skin, 8.3);
+      line([[x, 17], [kneeX, kneeY]], upper, 12);
+      line([[kneeX, kneeY + 1], [heelX, heelY - 2]], skin, 8.3);
       ctx.save();
       ctx.translate(heelX, heelY);
       ctx.rotate(swing * 0.36 + (behind ? -0.15 : 0.1));
@@ -784,9 +988,9 @@
       ctx.restore();
     }
 
-    function arm(side, swing, dark) {
-      const elbow = [side * (19 + Math.abs(swing) * 2), 4 + swing * 4];
-      const hand = [side * (20 + swing * 4), 12 + swing * 10];
+    function arm(side, swing, dark, crouching) {
+      const elbow = [side * ((crouching ? 14 : 19) + Math.abs(swing) * 2), 4 + swing * 4];
+      const hand = crouching ? [side * (12 + swing * 2), 19 + swing * 5] : [side * (20 + swing * 4), 12 + swing * 10];
       ctx.lineCap = "round";
       line([[side * 10, -10], elbow], dark ? "#914936" : "#b45f43", 9);
       line([[elbow[0], elbow[1] - 1], hand], dark ? "#aa6641" : "#c58252", 6.05);
@@ -803,22 +1007,26 @@
     }
 
     function player(run) {
-      const [x, y] = project(run.playerX, 0);
-      const jumpHeight = run.jumpHeight * meter;
+      const elevation = run.elevation ?? 0;
+      const [x, y] = project(run.playerX, 0, elevation + run.jumpHeight);
+      const [, floor] = project(run.playerX, 0, elevation);
+      const jumpHeight = floor - y;
       const phase = run.stride;
       const swing = Math.sin(phase);
       const airborne = jumpHeight > 2;
-      const bob = airborne ? 0 : Math.abs(Math.sin(phase)) * 1.4;
+      const crouching = run.ducking && !airborne;
+      const heightFactor = crouching ? 0.51 : 1;
+      const bob = airborne ? 0 : Math.abs(swing) * 1.4;
       const s = Math.min(width * 0.3, height * 0.159) / 107;
-      ellipse(x, y + 1, 22 * s + jumpHeight * 0.07, 5.6 * s, airborne ? "#503a2a3d" : "#4f3b2a68");
+      ellipse(x, floor + 1, 22 * s + jumpHeight * 0.07, 5.6 * s, airborne ? "#503a2a3d" : "#4f3b2a68");
       ctx.save();
-      ctx.translate(x, y - jumpHeight - 56 * s - bob * s);
-      ctx.scale(s, s);
-      ctx.rotate((run.lane - run.playerX) * 0.125 + swing * 0.027);
-      leg(-7, swing, true, airborne);
-      leg(7, -swing, false, airborne);
-      arm(-1, -swing, true);
-      arm(1, swing, false);
+      ctx.translate(x, y - (56 * heightFactor + bob) * s);
+      ctx.scale(s * (crouching ? 1.17 : 1), s * heightFactor);
+      ctx.rotate((run.lane - run.playerX) * 0.125 + swing * 0.027 + (crouching ? 0.14 : 0));
+      leg(-7, swing, true, airborne, crouching);
+      leg(7, -swing, false, airborne, crouching);
+      arm(-1, -swing, true, crouching);
+      arm(1, swing, false, crouching);
 
       polygon([[-13, 11], [13, 11], [14, 26], [4, 29], [0, 25], [-3, 29], [-14, 26]], "#686549");
       line([[-10, 24], [-3, 25]], "#91845b", 0.95);
@@ -875,14 +1083,19 @@
       fence(distance);
 
       const visible = run.entities
-        .filter((item) => item.z > distance - 3.45 && item.z < distance + 68)
+        .filter((item) => item.z + (item.length ?? 0) > distance - 3.45 && item.z < distance + 68)
         .sort((a, b) => b.z - a.z);
       for (const item of visible) {
-        if (item.z >= distance) entity(item, distance);
+        if (item.kind === "gap") gap(item, distance);
+        if (item.kind === "ramp") ramp(item, distance);
+        if (item.kind === "platform") platform(item, distance);
+      }
+      for (const item of visible) {
+        if (!walkable(item) && item.z >= distance) entity(item, distance);
       }
       player(run);
       for (const item of visible) {
-        if (item.z < distance) entity(item, distance);
+        if (!walkable(item) && item.z < distance) entity(item, distance);
       }
       ctx.fillStyle = shade;
       ctx.fillRect(0, 0, width, height);

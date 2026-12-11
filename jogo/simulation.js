@@ -14,7 +14,17 @@
   const LANE_SPEED = 7;
   const JUMP_SPEED = 8.45;
   const GRAVITY = 26;
+  const SLIDE_SECONDS = 0.79;
+  const SLIDE_HEIGHT = 0.54;
+  const STEP_HEIGHT = 0.085;
+  const SURFACE_HALF_WIDTH = 0.46;
   const VIEW_DISTANCE = 190;
+  const GROUND = { id: 0, height: 0 };
+
+  const ARCH = { kind: "arch", length: 2.7, height: 0.91 };
+  const GAP = { kind: "gap", length: 3.7, height: 0.82 };
+  const RAMP = { kind: "ramp", length: 24, ascent: 7, descent: 7, height: 1.05 };
+  const PLATFORM = { kind: "platform", length: 8.2, height: 0.82 };
 
   const OPENING = [
     { z: 22, kind: "ticket", lane: 0, ticket: "station" },
@@ -25,6 +35,14 @@
     { z: 121, kind: "barrier", lane: -1 },
     { z: 121, kind: "crate", lane: 0 },
     { z: 127, kind: "ticket", lane: 1, ticket: "station" },
+    { z: 151, lane: 1, ...ARCH },
+    { z: 156, kind: "ticket", lane: 1, ticket: "town" },
+    { z: 170, lane: 1, ...GAP },
+    { z: 176, kind: "ticket", lane: 1, ticket: "mine" },
+    { z: 186, lane: 0, ...RAMP },
+    { z: 198, kind: "ticket", lane: 0, ticket: "station", elevation: RAMP.height },
+    { z: 224, lane: 1, ...PLATFORM },
+    { z: 229.5, kind: "ticket", lane: 1, ticket: "town", elevation: PLATFORM.height },
   ];
 
   function districtAt(distance) {
@@ -48,26 +66,44 @@
     run.nextId += 1;
   }
 
+  function appendObstacle(run, z, lane) {
+    const choice = random(run);
+    if (choice < 0.31) append(run, { z, lane, kind: "crate" });
+    else if (choice < 0.58) append(run, { z, lane, kind: "barrier" });
+    else append(run, { z, lane, ...(choice < 0.80 ? ARCH : GAP) });
+  }
+
   function appendRows(run) {
     while (run.nextRow < run.distance + VIEW_DISTANCE) {
       const z = run.nextRow;
-      const safeLane = Math.floor(random(run) * LANES.length) - 1;
+      const safeLane = LANES[Math.floor(random(run) * LANES.length)];
       const otherLanes = LANES.filter((lane) => lane !== safeLane);
       if (random(run) < 0.5) otherLanes.reverse();
 
-      const doubleRowChance = Math.min(0.6, 0.25 + z / 3200);
-      const obstacleCount = random(run) < doubleRowChance ? 2 : 1;
-      for (let i = 0; i < obstacleCount; i += 1) {
-        const kind = random(run) < 0.6 ? "crate" : "barrier";
-        append(run, { z, kind, lane: otherLanes[i] });
+      const ticket = STAMP_TYPES[run.nextStamp];
+      const pattern = random(run);
+      if (pattern < 0.18) {
+        append(run, { z, lane: safeLane, ...RAMP });
+        appendObstacle(run, z + 3, otherLanes[0]);
+        append(run, { z: z + 12, kind: "ticket", lane: safeLane, ticket, elevation: RAMP.height });
+        run.nextRow += 32 + random(run) * 9;
+      } else if (pattern < 0.35) {
+        append(run, { z, lane: otherLanes[0], ...PLATFORM });
+        appendObstacle(run, z, otherLanes[1]);
+        append(run, { z: z + 5.5, kind: "ticket", lane: otherLanes[0], ticket, elevation: PLATFORM.height });
+        append(run, { z: z + 10, kind: "ticket", lane: safeLane, ticket });
+        run.nextRow += 23 + random(run) * 9;
+      } else {
+        const doubleRowChance = Math.min(0.61, 0.27 + z / 3200);
+        const obstacleCount = random(run) < doubleRowChance ? 2 : 1;
+        for (let i = 0; i < obstacleCount; i += 1) appendObstacle(run, z, otherLanes[i]);
+        append(run, { z: z + 5, kind: "ticket", lane: safeLane, ticket });
+
+        // At top speed the gap after this ticket still fits a full two-lane move.
+        run.nextRow += 22 + random(run) * 9;
       }
 
-      const ticket = STAMP_TYPES[run.nextStamp];
-      append(run, { z: z + 5, kind: "ticket", lane: safeLane, ticket });
       run.nextStamp = (run.nextStamp + 1) % STAMP_TYPES.length;
-
-      // Even at top speed this gap exceeds a full two-lane move from the previous ticket.
-      run.nextRow += 21 + random(run) * 9;
     }
   }
 
@@ -79,6 +115,11 @@
       playerX: 0,
       jumpHeight: 0,
       jumpTime: null,
+      verticalSpeed: 0,
+      elevation: 0,
+      supportId: GROUND.id,
+      ducking: false,
+      duckTime: 0,
       stride: 0,
       entities: [],
       ended: false,
@@ -89,8 +130,8 @@
       event: null,
       randomState: (seed >>> 0) || 0x63d83595,
       nextId: 1,
-      nextRow: 149,
-      nextStamp: 1,
+      nextRow: 250,
+      nextStamp: 2,
     };
 
     OPENING.forEach((entity) => append(run, entity));
@@ -106,9 +147,23 @@
     return true;
   }
 
+  function stopDucking(run) {
+    run.duckTime = 0;
+    run.ducking = false;
+  }
+
   function jump(run) {
     if (run.ended || run.jumpTime !== null) return false;
+    stopDucking(run);
     run.jumpTime = 0;
+    run.verticalSpeed = JUMP_SPEED;
+    return true;
+  }
+
+  function duck(run) {
+    if (run.ended || run.jumpTime !== null || run.ducking) return false;
+    run.ducking = true;
+    run.duckTime = SLIDE_SECONDS;
     return true;
   }
 
@@ -124,38 +179,121 @@
     }
   }
 
+  function hit(run) {
+    run.ended = true;
+    run.event = "hit";
+  }
+
+  function surfaceAt(run) {
+    for (const entity of run.entities) {
+      if (entity.z > run.distance) break;
+      if (entity.kind !== "ramp" && entity.kind !== "platform") continue;
+      const forward = run.distance - entity.z;
+      if (forward >= entity.length || Math.abs(entity.lane - run.playerX) > SURFACE_HALF_WIDTH) continue;
+
+      const height = entity.kind === "ramp"
+        ? entity.height * Math.min(forward / entity.ascent, (entity.length - forward) / entity.descent, 1)
+        : entity.height;
+      return { id: entity.id, height };
+    }
+    return GROUND;
+  }
+
+  function land(run, surface) {
+    run.elevation = surface.height;
+    run.supportId = surface.id;
+    run.jumpHeight = 0;
+    run.jumpTime = null;
+    run.verticalSpeed = 0;
+  }
+
+  function updateHeight(run, dt) {
+    const surface = surfaceAt(run);
+    const previousFeet = run.elevation + run.jumpHeight;
+    const rise = surface.height - previousFeet;
+
+    if (run.jumpTime === null) {
+      if (run.supportId === surface.id || Math.abs(rise) <= STEP_HEIGHT) {
+        land(run, surface);
+        return;
+      }
+      if (rise > 0) {
+        hit(run);
+        return;
+      }
+
+      // Leaving a raised edge gives the runner a natural fall from that height.
+      stopDucking(run);
+      run.jumpTime = 0;
+      run.verticalSpeed = 0;
+    }
+
+    const feet = previousFeet + run.verticalSpeed * dt - GRAVITY * dt * dt / 2;
+    run.jumpTime += dt;
+    run.verticalSpeed -= GRAVITY * dt;
+    if (feet < surface.height) {
+      if (run.verticalSpeed <= 0 && rise <= STEP_HEIGHT) land(run, surface);
+      else hit(run);
+      return;
+    }
+
+    run.elevation = surface.height;
+    run.jumpHeight = feet - surface.height;
+  }
+
+  function checkEntities(run, oldDistance) {
+    const feet = run.elevation + run.jumpHeight;
+    for (const entity of run.entities) {
+      if (entity.z > run.distance + 1.2) break;
+      if (entity.kind === "ramp" || entity.kind === "platform") continue;
+      const laneDistance = Math.abs(entity.lane - run.playerX);
+
+      switch (entity.kind) {
+        case "ticket":
+          if (!entity.collected && laneDistance <= 0.40 &&
+              entity.z >= oldDistance - 0.85 && entity.z <= run.distance + 0.85 &&
+              feet >= (entity.elevation ?? 0) - 0.30) {
+            entity.collected = true;
+            collect(run, entity.ticket);
+          }
+          break;
+        case "arch":
+          if (laneDistance <= 0.44 && oldDistance <= entity.z + entity.length + 0.20 &&
+              run.distance >= entity.z - 0.20 && (!run.ducking || feet + SLIDE_HEIGHT > entity.height)) hit(run);
+          break;
+        case "gap":
+          if (laneDistance <= SURFACE_HALF_WIDTH && run.distance > entity.z + 0.12 &&
+              run.distance < entity.z + entity.length - 0.12 && feet < 0.14) hit(run);
+          break;
+        case "crate":
+        case "barrier":
+          if (laneDistance <= 0.42 && entity.z >= oldDistance - 0.9 &&
+              entity.z <= run.distance + 0.9 && (entity.kind === "barrier" || feet < 0.62)) hit(run);
+          break;
+      }
+
+      if (run.ended) break;
+    }
+  }
+
   function advance(run, dt) {
     const oldDistance = run.distance;
     const laneChange = run.lane - run.playerX;
     run.playerX += Math.sign(laneChange) * Math.min(Math.abs(laneChange), LANE_SPEED * dt);
-    if (run.jumpTime !== null) {
-      run.jumpTime += dt;
-      run.jumpHeight = Math.max(0, run.jumpTime * (JUMP_SPEED - GRAVITY * run.jumpTime / 2));
-      if (run.jumpHeight === 0) run.jumpTime = null;
-    }
 
     const meters = run.speed * dt;
     run.distance += meters;
     run.stride = (run.stride + meters * 1.65) % (Math.PI * 2);
     run.speed = Math.min(MAX_SPEED, 13 + run.distance * 0.014);
 
-    for (const entity of run.entities) {
-      if (entity.z > run.distance + 1.2) break;
-      const isTicket = entity.kind === "ticket";
-      const depth = isTicket ? 0.85 : 0.9;
-      if (entity.z < oldDistance - depth || entity.z > run.distance + depth) continue;
-      if (Math.abs(entity.lane - run.playerX) > (isTicket ? 0.4 : 0.42)) continue;
-
-      if (isTicket) {
-        if (entity.collected) continue;
-        entity.collected = true;
-        collect(run, entity.ticket);
-      } else if (entity.kind === "barrier" || run.jumpHeight < 0.62) {
-        run.ended = true;
-        run.event = "hit";
-        break;
-      }
+    if (run.ducking) {
+      run.duckTime -= dt;
+      if (run.duckTime <= 0) stopDucking(run);
     }
+    if (run.distance + 30 >= run.nextRow) appendRows(run);
+
+    updateHeight(run, dt);
+    if (!run.ended) checkEntities(run, oldDistance);
   }
 
   function step(run, dt) {
@@ -167,10 +305,11 @@
     for (let i = 0; i < substeps && !run.ended; i += 1) advance(run, substep);
 
     run.score = Math.floor(run.distance) + run.tickets * 25 + run.cards * 150;
-    run.entities = run.entities.filter((entity) => !entity.collected && entity.z >= run.distance - 8);
+    run.entities = run.entities.filter((entity) =>
+      !entity.collected && entity.z + (entity.length ?? 0) >= run.distance - 8);
     appendRows(run);
     return run;
   }
 
-  globalThis.TrilhasSim = Object.freeze({ createRun, step, move, jump, districtAt, DISTRICTS });
+  globalThis.TrilhasSim = Object.freeze({ createRun, step, move, jump, duck, districtAt, DISTRICTS });
 })();

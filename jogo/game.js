@@ -32,6 +32,13 @@
   let previousTime = 0;
   let noticeUntil = 0;
   let gesture = null;
+  const obstacleHints = {
+    arch: "Abaixe para passar sob o arco.",
+    gap: "Pule a vala ou mude de faixa.",
+    ramp: "Entre na faixa da rampa para subir.",
+    platform: "Pule sobre a plataforma para subir.",
+  };
+  const seenHints = new Set();
 
   function readSetting(key) {
     try {
@@ -107,6 +114,17 @@
     announcement.textContent = message;
   }
 
+  function offerHint(now) {
+    if (!notice.hidden) return;
+    const next = run.entities.find((entity) => {
+      const ahead = entity.z - run.distance;
+      return ahead > 2 && ahead <= 21 && Object.hasOwn(obstacleHints, entity.kind) && !seenHints.has(entity.kind);
+    });
+    if (!next) return;
+    seenHints.add(next.kind);
+    showNotice(obstacleHints[next.kind], now);
+  }
+
   function finish() {
     const newRecord = run.score > best;
     if (newRecord) {
@@ -148,6 +166,7 @@
       noticeUntil = 0;
       notice.hidden = true;
     }
+    offerHint(now);
     frameId = requestAnimationFrame(tick);
   }
 
@@ -164,6 +183,7 @@
   }
 
   function start() {
+    seenHints.clear();
     run = sim.createRun(Math.floor(Math.random() * 0x100000000));
     refreshHud();
     sound.activate();
@@ -176,6 +196,10 @@
     if (view !== "running") return;
     if (action === "jump") {
       if (sim.jump(run)) sound.play("jump");
+      return;
+    }
+    if (action === "duck") {
+      if (sim.duck(run)) sound.play("duck");
       return;
     }
     sim.move(run, action === "left" ? -1 : 1);
@@ -225,7 +249,7 @@
       return;
     }
     if (view !== "running") return;
-    const actions = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "jump" };
+    const actions = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "jump", ArrowDown: "duck" };
     const spaceToJump = event.code === "Space" && !(event.target instanceof HTMLButtonElement);
     const action = spaceToJump ? "jump" : actions[event.key];
     if (action) {
@@ -248,8 +272,8 @@
     gesture = null;
     if (Math.abs(dx) > Math.abs(dy)) {
       input(dx < 0 ? "left" : "right");
-    } else if (dy < 0) {
-      input("jump");
+    } else {
+      input(dy < 0 ? "jump" : "duck");
     }
   }
 

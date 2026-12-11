@@ -120,6 +120,41 @@ h1 em { font-weight: 500; }
 .primary-button:hover { background: #f0d797; }
 .primary-button:active { transform: translateY(2px); box-shadow: 0 2px 0 #705a31; }
 .primary-button svg { width: 20px; height: 20px; pointer-events: none; }
+.intro-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+}
+.intro-actions .primary-button { flex: 1; min-width: 0; }
+.install-button {
+  min-height: 50px;
+  border: 1px solid #e8d7a194;
+  border-radius: 10px;
+  padding: 7px 12px;
+  background: var(--pane);
+  color: var(--cream);
+  font-size: .78rem;
+  font-weight: 740;
+  line-height: 1.2;
+}
+.install-button:hover { background: #454b32; }
+.install-hint {
+  margin: 12px 0 0;
+  padding: 9px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--pane);
+  color: var(--cream);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.offline-status {
+  margin: 6px 0 0;
+  color: #efdc9a;
+  font-size: .7rem;
+  text-align: center;
+}
+.guide-block .route-guide { margin: 13px 0 0; font-size: .81rem; }
 .input-hint { margin: 12px 0 1px; color: var(--soft); font-size: .73rem; text-align: center; }
 .hint-touch { display: none; }
 
@@ -255,27 +290,29 @@ kbd {
   display: none;
   position: absolute;
   inset: auto 0 max(12px, env(safe-area-inset-bottom));
-  justify-content: space-between;
-  gap: 12px;
+  grid-template-columns: minmax(44px, .72fr) repeat(2, minmax(0, 1fr)) minmax(44px, .72fr);
+  gap: 7px;
   z-index: 3;
   padding: 0 15px;
   pointer-events: none;
 }
 .touch-button {
   pointer-events: auto;
-  min-width: 54px;
+  min-width: 0;
   min-height: 50px;
   border-radius: 12px;
 }
-.touch-jump {
+.touch-action-button {
   display: inline-flex;
   justify-content: center;
-  gap: 5px;
-  padding-inline: 13px;
+  gap: 3px;
+  padding-inline: 3px;
   color: #fff0c1;
-  font-size: .78rem;
+  font-size: clamp(.66rem, 2.8vw, .78rem);
   font-weight: 750;
 }
+
+.touch-action-button svg { width: clamp(15px, 5vw, 22px); height: clamp(15px, 5vw, 22px); flex-shrink: 0; }
 
 .curtain {
   display: grid;
@@ -318,13 +355,13 @@ noscript { position: absolute; z-index: 5; inset: 12px 12px auto; padding: 10px;
   .stage { width: min(100%, 530px); height: 100vh; height: 100dvh; margin-inline: auto; border: 0; border-radius: 0; }
   .edge-light { display: none; }
   .intro-content { max-width: 460px; margin-inline: auto; padding-bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px)); }
-  .touch-controls { display: flex; }
+  .touch-controls { display: grid; }
 }
 
 @media (pointer: coarse) {
   .hint-touch { display: block; }
   .hint-keys { display: none; }
-  .touch-controls { display: flex; }
+  .touch-controls { display: grid; }
 }
 
 @media (max-height: 580px) and (max-width: 760px) {

@@ -269,6 +269,9 @@
         breath(effects, when, { frequency: 820, endFrequency: 1710, duration: 0.14, level: 0.18 });
         tone(effects, when, { pitch: 224, endPitch: 540, duration: 0.15, level: 0.055 });
       },
+      duck(when) {
+        breath(effects, when, { frequency: 1240, endFrequency: 420, duration: 0.23, level: 0.14, q: 0.71 });
+      },
       ticket(when) {
         pluck(effects, when, 880, 0.111, 0.204);
         pluck(effects, when + 0.049, 1319, 0.070, 0.217);

@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#252a1d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
   <meta name="description" content="Uma corrida pelo casario, pela Maria Fumaça e pela paisagem da Serra do Lenheiro.">
   <title>Trilhas de São João</title>
   <link rel="stylesheet" href="style.css">
@@ -12,6 +17,7 @@
   <script defer src="renderer.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
+  <script defer src="install.js"></script>
 </head>
 <body>
   <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -21,6 +27,7 @@
     <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
     <symbol id="ic-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="ic-up" viewBox="0 0 24 24"><path d="m5 14 7-7 7 7m-7-7v12"/></symbol>
+    <symbol id="ic-down" viewBox="0 0 24 24"><path d="m5 10 7 7 7-7m-7 7V5"/></symbol>
     <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
     <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
     <symbol id="ic-muted" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/></symbol>
@@ -70,8 +77,11 @@
         <button type="button" class="icon-button touch-button" data-action="left" aria-label="Mover à esquerda">
           <svg aria-hidden="true"><use href="#ic-left"/></svg>
         </button>
-        <button type="button" class="icon-button touch-button touch-jump" data-action="jump" aria-label="Pular">
+        <button type="button" class="icon-button touch-button touch-action-button" data-action="jump" aria-label="Pular">
           <svg aria-hidden="true"><use href="#ic-up"/></svg><span>Pular</span>
+        </button>
+        <button type="button" class="icon-button touch-button touch-action-button" data-action="duck" aria-label="Abaixar">
+          <svg aria-hidden="true"><use href="#ic-down"/></svg><span>Abaixar</span>
         </button>
         <button type="button" class="icon-button touch-button" data-action="right" aria-label="Mover à direita">
           <svg aria-hidden="true"><use href="#ic-right"/></svg>
@@ -83,9 +93,14 @@
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
           <p class="intro-subtitle">Corra pelo casario e colecione bilhetes até o Lenheiro.</p>
-          <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
-          <p class="input-hint hint-touch">Deslize para os lados e para cima.</p>
-          <p class="input-hint hint-keys">Setas para mover · Espaço para pular</p>
+          <div class="intro-actions">
+            <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
+            <button type="button" class="install-button" id="install-app" hidden>Instalar jogo</button>
+          </div>
+          <p class="install-hint" id="install-hint" role="status" hidden></p>
+          <p class="input-hint hint-touch">Deslize para os lados, para cima ou para baixo.</p>
+          <p class="input-hint hint-keys">Setas para mover · Espaço para pular · ↓ para abaixar</p>
+          <p class="offline-status" id="offline-status" role="status" hidden></p>
         </div>
       </section>
 
@@ -121,8 +136,10 @@
         <dl class="key-guide">
           <div><dt>Trocar de faixa</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
           <div><dt>Pular</dt><dd><kbd>Espaço</kbd></dd></div>
+          <div><dt>Abaixar</dt><dd><kbd>↓</kbd></dd></div>
           <div><dt>Pausar</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
+        <p class="route-guide">Suba pelas rampas ou pule sobre plataformas. Desça pela rampa ou troque de faixa.</p>
       </section>
       <section class="guide-block">
         <h2>Cartão de viagem</h2>
