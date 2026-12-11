@@ -19,23 +19,29 @@
   const STEP_HEIGHT = 0.085;
   const SURFACE_HALF_WIDTH = 0.46;
   const VIEW_DISTANCE = 190;
-  const GROUND = { id: 0, height: 0 };
+  const GROUND = { id: 0, height: 0, wagonId: null, wagonMode: null };
 
   const ARCH = { kind: "arch", length: 2.7, height: 0.91 };
   const GAP = { kind: "gap", length: 3.7, height: 0.82 };
   const RAMP = { kind: "ramp", length: 24, ascent: 7, descent: 7, height: 1.05 };
   const PLATFORM = { kind: "platform", length: 8.2, height: 0.82 };
+  const WAGON_ROOF = { kind: "wagonRoof", length: 44, ascent: 9.5, descent: 9.5, height: 2.22, cars: 2 };
+  const WAGON_INSIDE = { kind: "wagonInside", length: 41, ascent: 5.5, descent: 6.5, height: 0.48, cars: 2, headroom: 1.8 };
 
   const OPENING = [
     { z: 22, kind: "ticket", lane: 0, ticket: "station" },
     { z: 43, kind: "crate", lane: 0 },
     { z: 62, kind: "ticket", lane: -1, ticket: "town" },
+    { z: 75, lane: 0, ...WAGON_ROOF },
     { z: 79, kind: "barrier", lane: -1 },
-    { z: 98, kind: "ticket", lane: 0, ticket: "mine" },
-    { z: 121, kind: "barrier", lane: -1 },
-    { z: 121, kind: "crate", lane: 0 },
-    { z: 127, kind: "ticket", lane: 1, ticket: "station" },
+    { z: 98, kind: "ticket", lane: 0, ticket: "mine", elevation: WAGON_ROOF.height },
+    { z: 98, kind: "ticket", lane: 1, ticket: "mine" },
+    { z: 117, kind: "barrier", lane: -1 },
+    { z: 125, kind: "crate", lane: 0 },
+    { z: 130, kind: "ticket", lane: 1, ticket: "station" },
+    { z: 137, lane: -1, ...WAGON_INSIDE },
     { z: 151, lane: 1, ...ARCH },
+    { z: 155, kind: "ticket", lane: -1, ticket: "town", elevation: WAGON_INSIDE.height },
     { z: 156, kind: "ticket", lane: 1, ticket: "town" },
     { z: 170, lane: 1, ...GAP },
     { z: 176, kind: "ticket", lane: 1, ticket: "mine" },
@@ -82,12 +88,22 @@
 
       const ticket = STAMP_TYPES[run.nextStamp];
       const pattern = random(run);
-      if (pattern < 0.18) {
+      if (pattern < 0.16) {
+        const wagon = pattern < 0.08
+          ? (random(run) < 0.35 ? { ...WAGON_ROOF, length: 56.5, cars: 3 } : WAGON_ROOF)
+          : WAGON_INSIDE;
+        const middle = z + wagon.ascent + (wagon.length - wagon.ascent - wagon.descent) * 0.55;
+        append(run, { z, lane: safeLane, ...wagon });
+        appendObstacle(run, z + 6, otherLanes[0]);
+        append(run, { z: middle, kind: "ticket", lane: safeLane, ticket, elevation: wagon.height });
+        append(run, { z: middle, kind: "ticket", lane: otherLanes[1], ticket });
+        run.nextRow += wagon.length + 15 + random(run) * 10;
+      } else if (pattern < 0.30) {
         append(run, { z, lane: safeLane, ...RAMP });
         appendObstacle(run, z + 3, otherLanes[0]);
         append(run, { z: z + 12, kind: "ticket", lane: safeLane, ticket, elevation: RAMP.height });
         run.nextRow += 32 + random(run) * 9;
-      } else if (pattern < 0.35) {
+      } else if (pattern < 0.45) {
         append(run, { z, lane: otherLanes[0], ...PLATFORM });
         appendObstacle(run, z, otherLanes[1]);
         append(run, { z: z + 5.5, kind: "ticket", lane: otherLanes[0], ticket, elevation: PLATFORM.height });
@@ -118,6 +134,12 @@
       verticalSpeed: 0,
       elevation: 0,
       supportId: GROUND.id,
+      wagonId: null,
+      wagonMode: null,
+      wolfX: -0.13,
+      wolfLag: 1.93,
+      wolfStride: 0,
+      wolfElevation: 0,
       ducking: false,
       duckTime: 0,
       stride: 0,
@@ -140,7 +162,7 @@
   }
 
   function move(run, delta) {
-    if (run.ended || !delta) return false;
+    if (run.ended || run.wagonMode === "inside" || !delta) return false;
     const targetLane = Math.max(-1, Math.min(1, run.lane + Math.sign(delta)));
     if (targetLane === run.lane) return false;
     run.lane = targetLane;
@@ -153,7 +175,7 @@
   }
 
   function jump(run) {
-    if (run.ended || run.jumpTime !== null) return false;
+    if (run.ended || run.wagonMode === "inside" || run.jumpTime !== null) return false;
     stopDucking(run);
     run.jumpTime = 0;
     run.verticalSpeed = JUMP_SPEED;
@@ -184,17 +206,35 @@
     run.event = "hit";
   }
 
-  function surfaceAt(run) {
-    for (const entity of run.entities) {
-      if (entity.z > run.distance) break;
-      if (entity.kind !== "ramp" && entity.kind !== "platform") continue;
-      const forward = run.distance - entity.z;
-      if (forward >= entity.length || Math.abs(entity.lane - run.playerX) > SURFACE_HALF_WIDTH) continue;
+  function isWagon(kind) {
+    return kind === "wagonRoof" || kind === "wagonInside";
+  }
 
-      const height = entity.kind === "ramp"
-        ? entity.height * Math.min(forward / entity.ascent, (entity.length - forward) / entity.descent, 1)
-        : entity.height;
-      return { id: entity.id, height };
+  function isSurface(kind) {
+    return kind === "ramp" || kind === "platform" || isWagon(kind);
+  }
+
+  function surfaceAt(entities, distance, x) {
+    for (const entity of entities) {
+      if (entity.z > distance) break;
+      if (!isSurface(entity.kind)) continue;
+      const forward = distance - entity.z;
+      const remaining = entity.length - forward;
+      if (remaining <= 0 || Math.abs(entity.lane - x) > SURFACE_HALF_WIDTH) continue;
+
+      const wagon = isWagon(entity.kind);
+      const inside = entity.kind === "wagonInside" && forward >= entity.ascent && remaining > entity.descent;
+      const height = entity.ascent === undefined
+        ? entity.height
+        : entity.height * Math.min(forward / entity.ascent, remaining / entity.descent, 1);
+      return {
+        id: entity.id,
+        height,
+        wagonId: wagon ? entity.id : null,
+        wagonMode: inside ? "inside" : entity.kind === "wagonRoof" ? "roof" : null,
+        lane: entity.lane,
+        headroom: entity.headroom,
+      };
     }
     return GROUND;
   }
@@ -207,8 +247,7 @@
     run.verticalSpeed = 0;
   }
 
-  function updateHeight(run, dt) {
-    const surface = surfaceAt(run);
+  function updateHeight(run, surface, dt) {
     const previousFeet = run.elevation + run.jumpHeight;
     const rise = surface.height - previousFeet;
 
@@ -228,9 +267,16 @@
       run.verticalSpeed = 0;
     }
 
-    const feet = previousFeet + run.verticalSpeed * dt - GRAVITY * dt * dt / 2;
+    let feet = previousFeet + run.verticalSpeed * dt - GRAVITY * dt * dt / 2;
     run.jumpTime += dt;
     run.verticalSpeed -= GRAVITY * dt;
+    if (surface.wagonMode === "inside") {
+      const highestFeet = surface.height + surface.headroom - 1.34;
+      if (feet > highestFeet) {
+        feet = highestFeet;
+        run.verticalSpeed = Math.min(run.verticalSpeed, 0);
+      }
+    }
     if (feet < surface.height) {
       if (run.verticalSpeed <= 0 && rise <= STEP_HEIGHT) land(run, surface);
       else hit(run);
@@ -245,7 +291,7 @@
     const feet = run.elevation + run.jumpHeight;
     for (const entity of run.entities) {
       if (entity.z > run.distance + 1.2) break;
-      if (entity.kind === "ramp" || entity.kind === "platform") continue;
+      if (isSurface(entity.kind)) continue;
       const laneDistance = Math.abs(entity.lane - run.playerX);
 
       switch (entity.kind) {
@@ -276,6 +322,17 @@
     }
   }
 
+  function updateWolf(run, meters, dt) {
+    const targetX = Math.max(-1.07, Math.min(1.07, run.playerX - 0.13));
+    const lag = 1.88 + 0.19 * Math.sin(run.distance * 0.057) + 0.095 * (run.speed - 13) / (MAX_SPEED - 13);
+    run.wolfX += (targetX - run.wolfX) * Math.min(dt * 5.1, 1);
+    run.wolfLag += (lag - run.wolfLag) * Math.min(dt * 4.0, 1);
+    run.wolfStride = (run.wolfStride + meters * 1.76) % (Math.PI * 2);
+    const surface = surfaceAt(run.entities, run.distance - run.wolfLag, run.wolfX);
+    // A short settling motion also softens the change when the wolf leaves a wagon edge.
+    run.wolfElevation += (surface.height - run.wolfElevation) * Math.min(dt * 15, 1);
+  }
+
   function advance(run, dt) {
     const oldDistance = run.distance;
     const laneChange = run.lane - run.playerX;
@@ -292,8 +349,14 @@
     }
     if (run.distance + 30 >= run.nextRow) appendRows(run);
 
-    updateHeight(run, dt);
+    const surface = surfaceAt(run.entities, run.distance, run.playerX);
+    run.wagonId = surface.wagonId;
+    run.wagonMode = surface.wagonMode;
+    if (run.wagonMode === "inside") run.lane = surface.lane;
+
+    updateHeight(run, surface, dt);
     if (!run.ended) checkEntities(run, oldDistance);
+    updateWolf(run, meters, dt);
   }
 
   function step(run, dt) {

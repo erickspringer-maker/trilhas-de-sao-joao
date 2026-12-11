@@ -67,6 +67,8 @@
     let meter = 0;
     let sky;
     let stone;
+    let stoneLight;
+    let terrainPlate;
     let ground;
     let mineGround;
     let warmLight;
@@ -85,21 +87,40 @@
 
     const panorama = loadPanorama("visual/campo-das-vertentes.webp");
     const miningPanorama = loadPanorama("visual/serra-do-lenheiro.webp");
+    const materialAtlas = loadPanorama("visual/pedras-e-materiais.webp");
+    const liaSprites = loadPanorama("visual/lia-correndo.png");
+    const liaActions = loadPanorama("visual/lia-acoes.png");
+    const wolfSprites = loadPanorama("visual/guara-correndo.png");
+
+    function materialTile(index) {
+      if (!materialAtlas?.naturalWidth) return null;
+      const halfWidth = Math.floor(materialAtlas.naturalWidth / 2);
+      const halfHeight = Math.floor(materialAtlas.naturalHeight / 2);
+      const inset = 2;
+      return [index % 2 * halfWidth + inset, Math.floor(index / 2) * halfHeight + inset, halfWidth - 2 * inset, halfHeight - 2 * inset];
+    }
+
+    const wagons = globalThis.TrilhasWagons?.create(ctx, project, () => {
+      if (lastRun) draw(lastRun);
+    });
 
     function resize() {
       const box = canvas.getBoundingClientRect();
       width = Math.max(1, box.width);
       height = Math.max(1, box.height);
-      ratio = Math.min(globalThis.devicePixelRatio || 1, 2, Math.sqrt(1350000 / (width * height)));
+      const pixelBudget = width <= 460 ? 540000 : 790000;
+      ratio = Math.min(globalThis.devicePixelRatio || 1, 1.56, Math.sqrt(pixelBudget / (width * height)));
+      terrainPlate = null;
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       horizon = height * 0.293;
-      foot = height * 0.808;
+      foot = height * 0.78;
       center = width * 0.51;
       lane = width * 0.284;
       meter = Math.min(width * 0.151, height * 0.088);
 
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.imageSmoothingQuality = "low";
       sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.18);
       sky.addColorStop(0, "#837e76");
       sky.addColorStop(0.49, "#dbb98d");
@@ -120,6 +141,11 @@
       stone.addColorStop(0, "#ac9b7e");
       stone.addColorStop(0.32, "#746151");
       stone.addColorStop(1, "#635042");
+      stoneLight = ctx.createLinearGradient(0, horizon, width * 0.18, height);
+      stoneLight.addColorStop(0, "#ddc39fcc");
+      stoneLight.addColorStop(0.22, "#c5a07417");
+      stoneLight.addColorStop(0.65, "#372f2310");
+      stoneLight.addColorStop(1, "#34251e2e");
       warmLight = ctx.createLinearGradient(0, 0, width, height * 0.6);
       warmLight.addColorStop(0, "#ffd99813");
       warmLight.addColorStop(0.62, "#fff2d100");
@@ -178,6 +204,127 @@
 
     function strip(left, right, near, far, fill) {
       polygon([project(left, far), project(right, far), project(right, near), project(left, near)], fill);
+    }
+
+
+    function polygonPath(points) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
+      ctx.closePath();
+    }
+
+    function drawTextureTriangle(source, triangle, origin, dx, dy) {
+      ctx.save();
+      polygonPath(triangle);
+      ctx.clip();
+      ctx.transform(dx[0], dx[1], dy[0], dy[1], origin[0], origin[1]);
+      ctx.drawImage(materialAtlas, ...source, 0, 0, 1, 1);
+      ctx.restore();
+    }
+
+    function materialPanel(index, points, opacity = 1) {
+      const source = materialTile(index);
+      if (!source || !opacity) return;
+      const [a, b, c, d] = points;
+      ctx.save();
+      ctx.globalAlpha *= opacity;
+      const dx = [b[0] - a[0], b[1] - a[1]];
+      const dy = [d[0] - a[0], d[1] - a[1]];
+      if (Math.hypot(a[0] + dx[0] + dy[0] - c[0], a[1] + dx[1] + dy[1] - c[1]) < 0.55) {
+        drawTextureTriangle(source, points, a, dx, dy);
+      } else {
+        drawTextureTriangle(source, [a, b, d], a, dx, dy);
+        drawTextureTriangle(source, [b, c, d], [b[0] + d[0] - c[0], b[1] + d[1] - c[1]],
+          [c[0] - d[0], c[1] - d[1]], [c[0] - b[0], c[1] - b[1]]);
+      }
+      ctx.restore();
+    }
+
+    function wallMaterial(side, near, far, bottom, top, opacity = 0.79) {
+      if (near > 31 || far - near < 0.11) return;
+      const sections = Math.ceil((far - near) / (near > 10 ? 4.1 : 3.1));
+      for (let section = 0; section < sections; section += 1) {
+        const start = near + (far - near) * section / sections;
+        const end = near + (far - near) * (section + 1) / sections;
+        materialPanel(2, [project(side, end, top), project(side, start, top),
+          project(side, start, bottom), project(side, end, bottom)], opacity);
+      }
+    }
+
+    function texturedGround(index, left, right, near, far, distance, span, opacity = 1) {
+      const source = materialTile(index);
+      if (!source) return false;
+      const [sx, sy, sw, sh] = source;
+      const bounds = [project(left, far), project(right, far), project(right, near), project(left, near)];
+      ctx.save();
+      polygonPath(bounds);
+      ctx.clip();
+      ctx.globalAlpha *= opacity;
+
+      for (let depth = near; depth < far - 0.002;) {
+        const world = distance + depth;
+        const nextTile = Math.floor(world / span + 0.000001) + 1;
+        const start = (world - (nextTile - 1) * span) / span;
+        const step = (index === 0 ? 0.44 : 0.89) + Math.max(0, depth) * 0.15;
+        const limit = Math.min(far, depth + step, nextTile * span - distance);
+        const portion = (limit - depth) / span;
+        const [x, yNear] = project(left, depth);
+        const [end] = project(right, depth);
+        const [, yFar] = project(left, limit);
+        if (portion > 0.0001 && yNear > yFar) {
+          ctx.drawImage(materialAtlas, sx, sy + sh * Math.max(0, 1 - start - portion),
+            sw, sh * portion, x - 0.3, yFar - 0.24, end - x + 0.6, yNear - yFar + 0.45);
+        }
+        depth = limit;
+      }
+      ctx.restore();
+      return true;
+    }
+
+
+    function sceneryFloor(blend) {
+      const source = materialTile(3);
+      if (!source) return;
+      const top = horizon + (foot - horizon) * 0.045;
+      const viewHeight = height - top;
+      if (!terrainPlate) {
+        const w = Math.max(256, Math.ceil(width * ratio * 0.83));
+        const h = Math.max(250, Math.ceil(viewHeight * ratio * 0.83));
+        const plate = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : globalThis.document?.createElement("canvas");
+        const material = plate?.getContext("2d");
+        if (!material) return;
+        plate.width = w;
+        plate.height = h;
+        material.drawImage(materialAtlas, ...source, 0, 0, w, h);
+        // Keep the terrain behind the road without a hard seam at the panorama's edge.
+        material.globalCompositeOperation = "destination-in";
+        const fade = material.createLinearGradient(0, 0, 0, h);
+        fade.addColorStop(0, "#00000000");
+        fade.addColorStop(0.13, "#00000027");
+        fade.addColorStop(0.33, "#0000008f");
+        fade.addColorStop(0.77, "#000000ee");
+        fade.addColorStop(1, "#000");
+        material.fillStyle = fade;
+        material.fillRect(0, 0, w, h);
+        terrainPlate = plate;
+      }
+      ctx.save();
+      ctx.globalAlpha = 0.76 + blend * 0.09;
+      ctx.drawImage(terrainPlate, 0, top, width, viewHeight);
+      ctx.restore();
+    }
+
+    function windowFront(left, right, depth, bottom, top, accent) {
+      if (right <= left) return;
+      panel(left - 0.035, right + 0.035, depth, bottom - 0.07, top + 0.09, "#6c4930");
+      panel(left - 0.018, right + 0.018, depth - 0.004, bottom - 0.036, top + 0.056, "#dfc5a0");
+      panel(left, right, depth - 0.006, bottom, top, accent);
+      panel(left + 0.026, right - 0.026, depth - 0.008, bottom + 0.05, top - 0.054, "#213635");
+      panel(left + 0.034, right - 0.034, depth - 0.011, bottom + (top - bottom) * 0.55, top - 0.065, "#577671");
+      panel((left + right) * 0.5 - 0.009, (left + right) * 0.5 + 0.009, depth - 0.014, bottom + 0.028, top - 0.039, accent);
+      panel(left + 0.021, right - 0.021, depth - 0.014, bottom + (top - bottom) * 0.53, bottom + (top - bottom) * 0.57, accent);
+      panel(left - 0.049, right + 0.045, depth - 0.023, bottom - 0.057, bottom + 0.011, "#d3b491");
     }
 
     function paintedRidge(distance) {
@@ -293,6 +440,9 @@
     function trackBed(distance) {
       strip(1.67, 3.18, -4.4, 120, "#806d53");
       strip(1.84, 3.03, -4.4, 120, "#564d40");
+      if (texturedGround(3, 1.68, 3.13, -4.4, 87, distance, 7.8, 0.73)) {
+        strip(1.84, 3.03, -4.4, 119, "#40362e69");
+      }
       const first = Math.floor((distance - 4.4) / 1.67);
       for (let index = first + 34; index >= first; index -= 1) {
         const world = index * 1.67;
@@ -300,7 +450,7 @@
         if (depth < -4.36) continue;
         strip(1.84, 3.06, depth, depth + 0.32, index % 5 ? "#493d32" : "#63503a");
         strip(1.85, 3.03, depth + 0.24, depth + 0.33, "#937653");
-        if (depth > 19) continue;
+        if (depth > 14) continue;
         for (const x of [1.76, 1.91, 2.45, 2.62, 3.11]) {
           const bulk = noise(x * 6 + index);
           const [px, py, scale] = project(x + bulk * 0.04, depth + bulk * 0.98);
@@ -344,14 +494,18 @@
       strip(-1.77, -1.51, -4.4, 112, "#9e9277");
       strip(1.49, 1.63, -4.4, 112, "#b5a282");
       strip(-ROAD_EDGE, ROAD_EDGE, -4.4, 138, stone);
-      const first = Math.floor((distance - 4.4) / 0.79);
-      for (let index = first + 48; index >= first; index -= 1) pavingRow(index, distance);
+      if (texturedGround(0, -ROAD_EDGE, ROAD_EDGE, -4.4, 138, distance, 6.4)) {
+        strip(-ROAD_EDGE, ROAD_EDGE, -4.4, 138, stoneLight);
+      } else {
+        const first = Math.floor((distance - 4.4) / 0.79);
+        for (let index = first + 48; index >= first; index -= 1) pavingRow(index, distance);
+      }
 
       for (const separator of [-ROAD_EDGE, -0.5, 0.5, ROAD_EDGE]) {
         const edge = Math.abs(separator) > 1;
-        const joint = edge ? 0.039 : 0.022;
+        const joint = edge ? 0.039 : 0.018;
         strip(separator - joint, separator + joint, -4.4, 116, "#594937");
-        strip(separator - joint + 0.009, separator + joint - 0.005, -4.4, 116, edge ? "#ceb692" : "#a99272");
+        strip(separator - joint + 0.009, separator + joint - 0.005, -4.4, 116, edge ? "#d4bea2" : "#c7ad85c4");
         strip(separator - joint + 0.007, separator - joint + 0.012, -4.4, 100, "#f3d6a15c");
         const firstMark = Math.floor((distance - 4.2) / 1.08);
         for (let index = firstMark; index <= firstMark + 26; index += 1) {
@@ -422,18 +576,22 @@
       const nearEdge = Math.max(-4.2, near - 0.15);
       const farEdge = far + 0.19;
       const roofTone = ROOFS[Math.floor(noise(seed + 10) * ROOFS.length)];
-      polygon([project(ridge, farEdge, top + pitch), project(outer - 0.06, farEdge, top),
-        project(outer - 0.06, nearEdge, top), project(ridge, nearEdge, top + pitch)], "#623d31");
-      polygon([project(verge, farEdge, top), project(verge, nearEdge, top),
-        project(ridge, nearEdge, top + pitch), project(ridge, farEdge, top + pitch)], roofTone);
+      const shadedRoof = [project(ridge, farEdge, top + pitch), project(ridge, nearEdge, top + pitch),
+        project(outer - 0.06, nearEdge, top), project(outer - 0.06, farEdge, top)];
+      const sunRoof = [project(ridge, farEdge, top + pitch), project(ridge, nearEdge, top + pitch),
+        project(verge, nearEdge, top), project(verge, farEdge, top)];
+      polygon(shadedRoof, "#6a4438");
+      if (near < 39) materialPanel(1, shadedRoof, 0.65);
+      polygon(sunRoof, roofTone);
+      if (near < 53) materialPanel(1, sunRoof, 0.94);
       polygon([project(verge, nearEdge, top), project(outer - 0.04, nearEdge, top),
         project(ridge, nearEdge, top + pitch)], "#825944");
-      for (const band of [0.18, 0.37, 0.58, 0.78]) {
+      for (const band of materialAtlas?.naturalWidth ? [] : [0.18, 0.37, 0.58, 0.78]) {
         const side = verge + (ridge - verge) * band;
         const altitude = top + pitch * band;
         line([project(side, farEdge, altitude), project(side, nearEdge, altitude)], "#ebaa795c", near < 11 ? 1.3 : 0.75);
       }
-      if (near < 31) {
+      if (near < 31 && !materialAtlas?.naturalWidth) {
         const interval = near > 16 ? 1.10 : 0.47;
         for (let z = farEdge - 0.1; z > nearEdge + 0.015; z -= interval) {
           const slant = (noise(seed * 4 + z + nearEdge) - 0.5) * 0.15;
@@ -472,7 +630,7 @@
       const rawNear = at - distance;
       const span = (district === 0 ? 5.15 : 4.02) + noise(lot * 4.6 + 6) * 2.85;
       const far = rawNear + span;
-      if (far < -3.9 || rawNear > 90) return;
+      if (far < -3.9 || rawNear > 69) return;
       const near = Math.max(-4.0, rawNear);
       const outer = side - (0.56 + noise(lot * 2.17 + 17) * 0.73);
       const twoFloors = (lot % 5 === 2 || lot % 7 === 3) && district === 1;
@@ -486,9 +644,28 @@
           "#48392e29");
       }
       sidePanel(side, near, far, 0.05, top, plaster);
-      panel(outer, side, near, 0, top, "#a38465");
+      wallMaterial(side + 0.001, near, far, 0.05, top);
+      sidePanel(side + 0.002, near, far, 0.05, top, plaster + "24");
+      if (rawNear >= -4) {
+        const front = [project(outer, near, top), project(side, near, top), project(side, near), project(outer, near)];
+        polygon(front, "#a68d73");
+        if (near < 40) materialPanel(2, front, 0.68);
+        panel(outer, side, near - 0.004, 0, top, "#654f3e37");
+        panel(outer, side, near - 0.005, 0.018, 0.36, "#796d57");
+        panel(outer, side, near - 0.006, 0.36, 0.425, "#b49a77");
+        panel(outer, side, near - 0.006, top - 0.18, top - 0.105, "#cbb191");
+        if (near < 28) {
+          for (const fraction of [0.27, 0.68]) {
+            const x = outer + (side - outer) * fraction;
+            windowFront(x - 0.087, x + 0.087, near - 0.015, 0.78, 1.87, accent);
+            if (twoFloors) windowFront(x - 0.095, x + 0.095, near - 0.015, 3.18, 4.38, accent);
+          }
+        }
+      }
       sidePanel(side + 0.003, near, far, top - 0.34, top, "#77534229");
       sidePanel(side + 0.007, near, far, 0.011, 0.39, "#7d6a58");
+      materialPanel(3, [project(side + 0.008, far, 0.39), project(side + 0.008, near, 0.39),
+        project(side + 0.008, near, 0.011), project(side + 0.008, far, 0.011)], near < 24 ? 0.72 : 0);
       sidePanel(side + 0.008, near, far, 0.39, 0.48, "#ab8f6c");
       for (const corner of [near, far - 0.19]) {
         sidePanel(side + 0.010, corner, corner + 0.16, 0.48, top - 0.16, "#e1c098");
@@ -658,6 +835,39 @@
       }
     }
 
+
+    function vergeGrowth(distance, mining) {
+      const spacing = 2.14;
+      const first = Math.floor((distance - 4.2) / spacing);
+      for (let index = first + 23; index >= first; index -= 1) {
+        const z = index * spacing - distance + noise(index * 4.67) * 0.92;
+        if (z < -4.12 || z > 43) continue;
+        for (const side of [-1, 1]) {
+          const edge = side < 0 ? -1.82 : 3.14;
+          const [x, y, factor] = project(edge + side * noise(index * 11 + side) * 0.38, z);
+          const size = meter * factor * (0.29 + noise(index * 5.3 + side) * 0.43);
+          ellipse(x, y, size * 0.45, size * 0.13, "#3a30233d");
+          for (let leaf = 0; leaf < (z > 22 ? 4 : 8); leaf += 1) {
+            const rand = noise(index * 17 + leaf * 9.7 + side);
+            const lean = (rand - 0.45) * size * 1.12;
+            const bladeHeight = size * (0.24 + noise(index + leaf * 3.1) * (mining ? 0.64 : 0.52));
+            const origin = x + (leaf - 3.5) * size * 0.07;
+            const tip = origin + lean;
+            const leafColor = leaf % 3 === 0 ? "#bcb575" : leaf % 3 === 1 ? "#6e794a" : "#3c5538";
+            polygon([[origin - size * 0.034, y], [origin + lean * 0.28, y - bladeHeight * 0.56],
+              [tip, y - bladeHeight], [origin + lean * 0.54, y - bladeHeight * 0.46], [origin + size * 0.042, y]], leafColor);
+            if (z < 12 && leaf % 2 === 0) line([[origin, y], [tip, y - bladeHeight]], "#e1ce8c76", Math.max(0.24, size * 0.022));
+          }
+          if (z < 20 && index % 3 === 0) {
+            for (let spot = 0; spot < 3; spot += 1) {
+              ellipse(x + size * (noise(index + spot * 2.6) - 0.5), y - size * (0.13 + spot * 0.12),
+                size * 0.077, size * 0.047, spot % 2 ? "#dbc578" : "#c48a65", -0.42);
+            }
+          }
+        }
+      }
+    }
+
     function fence(distance) {
       const step = 2.5;
       const front = Math.floor((distance - 3.8) / step);
@@ -750,8 +960,12 @@
       }
     }
 
+    function isWagon(item) {
+      return item.kind === "wagonRoof" || item.kind === "wagonInside";
+    }
+
     function walkable(item) {
-      return item.kind === "gap" || item.kind === "ramp" || item.kind === "platform";
+      return item.kind === "gap" || item.kind === "ramp" || item.kind === "platform" || isWagon(item);
     }
 
     function trackFace(left, right, near, far, low, high, material) {
@@ -1006,6 +1220,81 @@
       ellipse(x * 0.67, y - 2.1, 1.6, 3.3, "#ae704f", x < 0 ? -0.5 : 0.5);
     }
 
+
+    function spriteFrame(image, count, frame, height, lean = 0, horizontalScale = 1) {
+      if (!image?.naturalWidth || !image.naturalHeight) return false;
+      const frameWidth = image.naturalWidth / count;
+      const frameHeight = image.naturalHeight;
+      const scale = height / frameHeight;
+      const displayWidth = frameWidth * scale * horizontalScale;
+      ctx.rotate(lean);
+      ctx.drawImage(image, frameWidth * frame, 0, frameWidth, frameHeight,
+        -displayWidth * 0.5, -height * 0.98, displayWidth, height);
+      return true;
+    }
+
+    function gaitPhase(angle, count) {
+      const cycle = (angle % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      return Math.min(count - 1, Math.floor(cycle * count / (Math.PI * 2)));
+    }
+
+    function motionDust(x, y, size, phase, soft) {
+      const lift = (Math.sin(phase * 2) + 1) * 0.5;
+      for (let index = 0; index < 4; index += 1) {
+        const edge = (index - 1.5) * (0.22 + lift * 0.14);
+        const fill = soft ? "#ccb99036" : "#ddbf8b3b";
+        ellipse(x + size * edge, y - size * lift * index * 0.034,
+          size * (0.035 + lift * 0.043), size * (0.017 + lift * 0.018), fill);
+      }
+    }
+
+    function fallbackGuara(size, stride) {
+      ctx.scale(size / 80, size / 80);
+      const lift = Math.sin(stride) * 4.5;
+      const red = ctx.createLinearGradient(-20, -55, 21, -26);
+      red.addColorStop(0, "#e9a761");
+      red.addColorStop(0.42, "#bd5c2d");
+      red.addColorStop(1, "#753f2c");
+      const hindLegs = [[-12, -31, -14, -4 + lift], [13, -31, 16, -5 - lift]];
+      const foreLegs = [[-6, -52, -8, -19 - lift], [7, -54, 11, -19 + lift]];
+      for (const [index, [x, y, pawX, pawY]] of [...foreLegs, ...hindLegs].entries()) {
+        const kneecap = [x + Math.sin(index * 2 + stride) * 3.4, (y + pawY) * 0.51];
+        line([[x, y], kneecap, [pawX, pawY]], index % 2 ? "#292722" : "#3d352d", index > 1 ? 5.7 : 4.9);
+        line([[x, y], kneecap], index % 2 ? "#9c4a2e" : "#cc703c", index > 1 ? 6.1 : 5.2);
+        ellipse(pawX, pawY + 0.8, 3.2, 1.9, "#272925", -0.25);
+      }
+      polygon([[-6, -61], [8, -61], [16, -43], [17, -31], [8, -23], [-9, -23], [-17, -32], [-16, -43]], red);
+      polygon([[-5, -61], [4, -63], [6, -50], [4, -37], [-1, -32], [-4, -45]], "#423029");
+      ellipse(-0.5, -63, 9.3, 7.8, "#a95631");
+      polygon([[-8, -62], [-16, -80], [-7, -76], [-3, -66]], "#a65b35");
+      polygon([[4, -65], [11, -79], [14, -80], [10, -63]], "#8f4b32");
+      polygon([[-9, -67], [-13, -76], [-8, -73], [-5, -65]], "#dec19b");
+      polygon([[6, -65], [11, -75], [12, -76], [9, -66]], "#c39a76");
+      const tailX = Math.sin(stride * 0.68) * 8.9 + 7;
+      line([[2, -29], [tailX * 0.6, -21], [tailX, -8]], "#9b5c3c", 7.5);
+      line([[tailX * 0.84, -13], [tailX, -8]], "#e0d3b5", 5.7);
+    }
+
+    function wolf(run) {
+      const lag = Number.isFinite(run.wolfLag) ? run.wolfLag : 1.7;
+      const screenLimit = Math.min(2.04, 8.6 * (1 - (foot - horizon) / (height * 0.903 - horizon)));
+      const depth = -Math.max(0.55, Math.min(lag, screenLimit));
+      const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
+      const offset = (naturalX > 0.47 ? -1 : 1) * (run.wagonMode === "inside" ? 0.12 : 0.26);
+      const trailX = naturalX + offset;
+      const elevation = run.wolfElevation ?? 0;
+      const [x, y, factor] = project(trailX, depth, elevation);
+      const stride = run.wolfStride ?? run.distance * 1.54;
+      const spriteHeight = Math.min(width * 0.23, height * 0.112) * (0.96 + (factor - 1) * 0.62);
+      ellipse(x, y + 1, spriteHeight * 0.28, spriteHeight * 0.075, "#2c241b61");
+      if (elevation < 0.15 && !run.ended) motionDust(x, y, spriteHeight * 0.4, stride, true);
+      ctx.save();
+      ctx.translate(x, y - Math.abs(Math.sin(stride)) * 1.55);
+      const lean = (run.playerX - naturalX) * 0.10;
+      if (!spriteFrame(wolfSprites, 4, gaitPhase(stride, 4), spriteHeight, lean)) fallbackGuara(spriteHeight, stride);
+      ctx.restore();
+    }
+
     function player(run) {
       const elevation = run.elevation ?? 0;
       const [x, y] = project(run.playerX, 0, elevation + run.jumpHeight);
@@ -1018,7 +1307,17 @@
       const heightFactor = crouching ? 0.51 : 1;
       const bob = airborne ? 0 : Math.abs(swing) * 1.4;
       const s = Math.min(width * 0.3, height * 0.159) / 107;
-      ellipse(x, floor + 1, 22 * s + jumpHeight * 0.07, 5.6 * s, airborne ? "#503a2a3d" : "#4f3b2a68");
+      ellipse(x, floor + 1, 22 * s + jumpHeight * 0.07, 5.6 * s, airborne ? "#30271846" : "#2e211b7a");
+      if (!airborne && !run.ended) motionDust(x, floor, 24 * s, phase, elevation > 0.1);
+      const lean = (run.lane - run.playerX) * 0.104 + swing * 0.017;
+      const spriteHeight = Math.min(width * 0.365, height * 0.177);
+      ctx.save();
+      ctx.translate(x, y - bob * s * 0.67);
+      const rendered = (airborne || crouching)
+        ? spriteFrame(liaActions, 2, crouching ? 1 : 0, spriteHeight * (crouching ? 0.66 : 0.96), lean, crouching ? 1.30 : 1)
+        : spriteFrame(liaSprites, 4, gaitPhase(phase, 4), spriteHeight, lean);
+      ctx.restore();
+      if (rendered) return;
       ctx.save();
       ctx.translate(x, y - (56 * heightFactor + bob) * s);
       ctx.scale(s * (crouching ? 1.17 : 1), s * heightFactor);
@@ -1068,6 +1367,7 @@
       ctx.restore();
     }
 
+
     function draw(run) {
       const { distance } = run;
       ctx.lineJoin = "round";
@@ -1075,27 +1375,45 @@
       lastRun = run;
       const blend = miningBlend(distance);
       landscape(distance, blend);
+      sceneryFloor(blend);
       if (blend < 0.5 && !panorama?.naturalWidth) church();
       trackBed(distance);
       road(distance);
+      vergeGrowth(distance, blend > 0.5);
       roadside(distance);
       globalThis.TrilhasTrain?.draw(ctx, { project, distance });
       fence(distance);
 
       const visible = run.entities
-        .filter((item) => item.z + (item.length ?? 0) > distance - 3.45 && item.z < distance + 68)
+        .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : 72))
         .sort((a, b) => b.z - a.z);
       for (const item of visible) {
         if (item.kind === "gap") gap(item, distance);
         if (item.kind === "ramp") ramp(item, distance);
         if (item.kind === "platform") platform(item, distance);
       }
+      const cars = visible.filter(isWagon);
+      const tickets = new Map();
       for (const item of visible) {
-        if (!walkable(item) && item.z >= distance) entity(item, distance);
+        if (item.kind !== "ticket" || !(item.elevation > 0)) continue;
+        const car = cars.find((candidate) => candidate.lane === item.lane && item.z > candidate.z && item.z < candidate.z + candidate.length);
+        if (car) tickets.set(item, car);
       }
+      for (const item of visible) {
+        if (isWagon(item)) {
+          wagons?.draw(item, run);
+          for (const [ticket, car] of tickets) {
+            if (car === item && ticket.z >= distance - 3.25) entity(ticket, distance);
+          }
+        } else if (!walkable(item) && !tickets.has(item) && item.z >= distance) {
+          entity(item, distance);
+        }
+      }
+      wolf(run);
       player(run);
       for (const item of visible) {
-        if (!walkable(item) && item.z < distance) entity(item, distance);
+        if (!walkable(item) && !tickets.has(item) && item.z < distance && item.z > distance - 3.45) entity(item, distance);
+        if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") wagons?.drawOverlay?.(item, run);
       }
       ctx.fillStyle = shade;
       ctx.fillRect(0, 0, width, height);

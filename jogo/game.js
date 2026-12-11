@@ -37,6 +37,8 @@
     gap: "Pule a vala ou mude de faixa.",
     ramp: "Entre na faixa da rampa para subir.",
     platform: "Pule sobre a plataforma para subir.",
+    wagonRoof: "Suba pela rampa e corra sobre os vagões.",
+    wagonInside: "Suba pela rampa baixa e atravesse o vagão por dentro.",
   };
   const seenHints = new Set();
 
@@ -115,10 +117,12 @@
   }
 
   function offerHint(now) {
-    if (!notice.hidden) return;
+    if (!notice.hidden || run.wagonMode === "inside") return;
     const next = run.entities.find((entity) => {
       const ahead = entity.z - run.distance;
-      return ahead > 2 && ahead <= 21 && Object.hasOwn(obstacleHints, entity.kind) && !seenHints.has(entity.kind);
+      const isLocalHazard = entity.kind === "arch" || entity.kind === "gap";
+      return ahead > 2 && ahead <= 21 && Object.hasOwn(obstacleHints, entity.kind)
+        && !seenHints.has(entity.kind) && (!isLocalHazard || entity.lane === run.lane);
     });
     if (!next) return;
     seenHints.add(next.kind);
