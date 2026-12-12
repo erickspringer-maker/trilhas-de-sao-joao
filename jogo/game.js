@@ -22,6 +22,9 @@
   const numbers = new Intl.NumberFormat("pt-BR");
   const scoreKey = "trilhas-de-sao-joao.best-score";
   const mutedKey = "trilhas-de-sao-joao.sound-muted";
+  const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const catchDuration = 920;
+  const landingDuration = 230;
 
   const storedScore = Number(readSetting(scoreKey));
   let best = Number.isSafeInteger(storedScore) && storedScore > 0 ? storedScore : 0;
@@ -32,6 +35,8 @@
   let previousTime = 0;
   let noticeUntil = 0;
   let gesture = null;
+  let catchStarted = 0;
+  let landingAt = -Infinity;
   const obstacleHints = {
     arch: "Abaixe para passar sob o arco.",
     gap: "Pule a vala ou mude de faixa.",
@@ -129,7 +134,7 @@
     showNotice(obstacleHints[next.kind], now);
   }
 
-  function finish() {
+  function recordResult() {
     const newRecord = run.score > best;
     if (newRecord) {
       best = run.score;
@@ -140,8 +145,34 @@
     byId("result-distance").textContent = numbers.format(Math.floor(run.distance)) + " m";
     byId("result-tickets").textContent = numbers.format(run.tickets);
     byId("result-best").textContent = numbers.format(best);
+  }
+
+  function renderFrame(now) {
+    let catchProgress = null;
+    if (view === "catching") catchProgress = Math.min(1, Math.max(0, (now - catchStarted) / catchDuration));
+    if (view === "finished") catchProgress = 1;
+    renderer.draw(run, {
+      catchProgress,
+      landing: view === "running" ? Math.max(0, 1 - (now - landingAt) / landingDuration) : 0,
+      reducedMotion: motionPreference.matches,
+    });
+  }
+
+  function showResult() {
     setView("finished");
-    announcement.textContent = "Fim da corrida. " + numbers.format(run.score) + " pontos.";
+    renderFrame(performance.now());
+    announcement.textContent = "O guará alcançou Lia. " + numbers.format(run.score) + " pontos.";
+  }
+
+  function catchFrame(now) {
+    frameId = 0;
+    if (view !== "catching") return;
+    if (now - catchStarted >= catchDuration) {
+      showResult();
+      return;
+    }
+    renderFrame(now);
+    frameId = requestAnimationFrame(catchFrame);
   }
 
   function tick(now) {
@@ -150,16 +181,23 @@
 
     const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
+    const wasAirborne = run.jumpTime !== null;
     sim.step(run, dt);
+    if (wasAirborne && run.jumpTime === null) landingAt = now;
     sound.update(run, dt);
-    renderer.draw(run);
-    refreshHud();
 
     if (run.ended) {
+      recordResult();
       sound.play("hit");
-      finish();
+      catchStarted = now;
+      setView("catching");
+      renderFrame(now);
+      frameId = requestAnimationFrame(catchFrame);
       return;
     }
+
+    renderFrame(now);
+    refreshHud();
     if (run.event === "card") {
       sound.play("card");
       showNotice("Cartão completo · +150 pontos", now);
@@ -188,6 +226,8 @@
 
   function start() {
     seenHints.clear();
+    catchStarted = 0;
+    landingAt = -Infinity;
     run = sim.createRun(Math.floor(Math.random() * 0x100000000));
     refreshHud();
     sound.activate();
@@ -294,12 +334,14 @@
   stage.addEventListener("lostpointercapture", clearGesture);
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && view === "running") setView("paused");
+    if (!document.hidden) return;
+    if (view === "running") setView("paused");
+    if (view === "catching") showResult();
   });
 
   function resize() {
     renderer.resize();
-    renderer.draw(run);
+    renderFrame(performance.now());
   }
 
   const observer = new ResizeObserver(resize);

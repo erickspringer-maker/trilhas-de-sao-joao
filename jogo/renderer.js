@@ -6,8 +6,18 @@
     "#a18d72", "#b7a185", "#92897b", "#c1aa8a", "#9d8069", "#aaa28b",
     "#b39f88", "#a48d75", "#b8aa92", "#948472", "#af9275", "#c4ab89",
   ];
-  const WALLS = ["#e7caa4", "#dfbd91", "#e8dbc4", "#d6c798", "#c3b2a0", "#d9b3a2"];
-  const ROOFS = ["#8e4836", "#a44d39", "#9d553b", "#965846", "#b26b4c"];
+  const STATION_PAINT = [
+    ["#d39b43", "#225d64", "#fff0c9"], ["#a7c7bf", "#1c6766", "#f1e5d0"],
+    ["#f0e1c4", "#75423f", "#ddb05b"], ["#c28c74", "#415878", "#f7d3a0"],
+  ];
+  const TOWN_PAINT = [
+    ["#edc46a", "#226b64", "#fff0c9"], ["#97c2d2", "#31568c", "#f5e8d5"],
+    ["#df998d", "#713f5d", "#ffdec0"], ["#a6c394", "#285d52", "#f4e5b2"],
+    ["#b8a9c9", "#495783", "#f4ddac"], ["#eadfc7", "#a34939", "#f9e9c3"],
+  ];
+  const LEAF_PALETTE = ["#294c39", "#356b4c", "#528c59", "#76a05d", "#b4ae62"];
+  const FLOWER_PALETTE = ["#e06070", "#f2ba4f", "#a682c7", "#ec835e", "#f4db86"];
+  const ROOFS = ["#99402c", "#b85036", "#a06545", "#714957", "#b16a45"];
   const TICKET_INK = { station: "#724527", town: "#94422e", mine: "#495238" };
 
   function noise(number) {
@@ -74,12 +84,14 @@
     let warmLight;
     let shade;
     let lastRun;
+    let lastPresentation;
+    let cameraTravel = 0;
 
     function loadPanorama(file) {
       if (typeof Image !== "function") return null;
       const image = new Image();
       image.addEventListener("load", () => {
-        if (lastRun) draw(lastRun);
+        if (lastRun) draw(lastRun, lastPresentation);
       });
       image.src = file;
       return image;
@@ -101,7 +113,7 @@
     }
 
     const wagons = globalThis.TrilhasWagons?.create(ctx, project, () => {
-      if (lastRun) draw(lastRun);
+      if (lastRun) draw(lastRun, lastPresentation);
     });
 
     function resize() {
@@ -122,38 +134,38 @@
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.imageSmoothingQuality = "low";
       sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.18);
-      sky.addColorStop(0, "#837e76");
-      sky.addColorStop(0.49, "#dbb98d");
+      sky.addColorStop(0, "#427584");
+      sky.addColorStop(0.49, "#e1b78b");
       sky.addColorStop(1, "#f8dfb0");
       ground = ctx.createLinearGradient(0, horizon * 0.97, 0, height);
       ground.addColorStop(0, "#9b8d6400");
-      ground.addColorStop(0.16, "#9c8d677d");
-      ground.addColorStop(0.245, "#8d805e");
-      ground.addColorStop(0.54, "#817455");
-      ground.addColorStop(1, "#50483c");
+      ground.addColorStop(0.16, "#b3a4557d");
+      ground.addColorStop(0.245, "#75845c");
+      ground.addColorStop(0.54, "#627651");
+      ground.addColorStop(1, "#344d46");
       mineGround = ctx.createLinearGradient(0, horizon * 0.97, 0, height);
       mineGround.addColorStop(0, "#99917000");
       mineGround.addColorStop(0.18, "#80795191");
-      mineGround.addColorStop(0.245, "#817b57");
-      mineGround.addColorStop(0.54, "#777253");
-      mineGround.addColorStop(1, "#484434");
+      mineGround.addColorStop(0.245, "#71767c");
+      mineGround.addColorStop(0.54, "#6c687e");
+      mineGround.addColorStop(1, "#393c52");
       stone = ctx.createLinearGradient(0, horizon, 0, height);
       stone.addColorStop(0, "#ac9b7e");
       stone.addColorStop(0.32, "#746151");
-      stone.addColorStop(1, "#635042");
+      stone.addColorStop(1, "#574f57");
       stoneLight = ctx.createLinearGradient(0, horizon, width * 0.18, height);
       stoneLight.addColorStop(0, "#ddc39fcc");
       stoneLight.addColorStop(0.22, "#c5a07417");
-      stoneLight.addColorStop(0.65, "#372f2310");
-      stoneLight.addColorStop(1, "#34251e2e");
+      stoneLight.addColorStop(0.65, "#30405d21");
+      stoneLight.addColorStop(1, "#29395636");
       warmLight = ctx.createLinearGradient(0, 0, width, height * 0.6);
       warmLight.addColorStop(0, "#ffd99813");
       warmLight.addColorStop(0.62, "#fff2d100");
-      warmLight.addColorStop(1, "#35281d1f");
+      warmLight.addColorStop(1, "#29374623");
       shade = ctx.createRadialGradient(width * 0.49, height * 0.5, height * 0.24, width * 0.5, height * 0.49, height * 0.62);
       shade.addColorStop(0, "#21191100");
       shade.addColorStop(0.58, "#21191100");
-      shade.addColorStop(1, "#2119114b");
+      shade.addColorStop(1, "#18233847");
     }
 
     function polygon(points, fill) {
@@ -199,7 +211,8 @@
 
     function project(side, depth, altitude = 0) {
       const scale = 8.6 / (8.6 + depth);
-      return [center + side * lane * scale, horizon + (foot - horizon - altitude * meter) * scale, scale];
+      const drift = cameraTravel * (0.27 + 0.73 * Math.min(1.25, scale));
+      return [center + side * lane * scale, horizon + (foot - horizon - altitude * meter) * scale + drift, scale];
     }
 
     function strip(left, right, near, far, fill) {
@@ -286,7 +299,7 @@
     function sceneryFloor(blend) {
       const source = materialTile(3);
       if (!source) return;
-      const top = horizon + (foot - horizon) * 0.045;
+      const top = horizon + (foot - horizon) * 0.045 + cameraTravel * 0.27;
       const viewHeight = height - top;
       if (!terrainPlate) {
         const w = Math.max(256, Math.ceil(width * ratio * 0.83));
@@ -377,7 +390,7 @@
     }
 
     function paintPanorama(image, distance) {
-      const viewHeight = height * 0.465;
+      const viewHeight = height * 0.465 + cameraTravel * 0.23;
       const scale = Math.max(width * 1.045 / image.naturalWidth, viewHeight / image.naturalHeight);
       const imageWidth = image.naturalWidth * scale;
       const imageHeight = image.naturalHeight * scale;
@@ -583,7 +596,10 @@
       polygon(shadedRoof, "#6a4438");
       if (near < 39) materialPanel(1, shadedRoof, 0.65);
       polygon(sunRoof, roofTone);
-      if (near < 53) materialPanel(1, sunRoof, 0.94);
+      if (near < 53) {
+        materialPanel(1, sunRoof, 0.83);
+        polygon(sunRoof, roofTone + "37");
+      }
       polygon([project(verge, nearEdge, top), project(outer - 0.04, nearEdge, top),
         project(ridge, nearEdge, top + pitch)], "#825944");
       for (const band of materialAtlas?.naturalWidth ? [] : [0.18, 0.37, 0.58, 0.78]) {
@@ -619,7 +635,10 @@
         const shift = s * (stem - 2) * 0.063;
         ellipse(x + shift, y - s * 0.29 - size * 0.72, size * 0.47, size, stem % 2 ? "#73834f" : "#404e30", shift / (s || 1) * 3);
         if (seed % 3 !== 0 && stem % 2 === 0) {
-          ellipse(x + shift, y - s * 0.32 - size * 1.44, s * 0.043, s * 0.037, stem === 2 ? "#cf6750" : "#e48864");
+          const flower = FLOWER_PALETTE[(seed + stem) % FLOWER_PALETTE.length];
+          const bloom = y - s * 0.32 - size * 1.44;
+          ellipse(x + shift, bloom, s * 0.065, s * 0.051, flower, shift * 0.02);
+          if (depth < 10) ellipse(x + shift, bloom - s * 0.009, s * 0.020, s * 0.018, "#f9d991");
         }
       }
     }
@@ -636,24 +655,26 @@
       const twoFloors = (lot % 5 === 2 || lot % 7 === 3) && district === 1;
       const top = twoFloors ? 5.28 : 2.72 + noise(lot * 2.4 + 4) * 1.08;
       const pitch = 0.43 + noise(lot * 9.5 + 3) * 0.67;
-      const plaster = WALLS[Math.floor(noise(lot * 3.8 + 12.6) * WALLS.length)];
-      const accent = ["#43584b", "#3d5b59", "#7c4938", "#5f6142", "#62525d"][lot % 5];
+      const paints = district === 0 ? STATION_PAINT : TOWN_PAINT;
+      const [plaster, accent, trim] = paints[(lot + (district === 0 ? 0 : 2)) % paints.length];
       if (near < 41) {
         const edge = twoFloors ? -0.93 : -1.19 - noise(lot + 6) * 0.24;
         polygon([project(side, near), project(side, far), project(edge, far + 2.16), project(edge + 0.13, near + 1.85)],
           "#48392e29");
       }
       sidePanel(side, near, far, 0.05, top, plaster);
-      wallMaterial(side + 0.001, near, far, 0.05, top);
-      sidePanel(side + 0.002, near, far, 0.05, top, plaster + "24");
+      wallMaterial(side + 0.001, near, far, 0.05, top, 0.62);
+      sidePanel(side + 0.002, near, far, 0.05, top, plaster + "5e");
+      sidePanel(side + 0.003, near, far, top - 0.18, top - 0.10, trim + "d9");
       if (rawNear >= -4) {
         const front = [project(outer, near, top), project(side, near, top), project(side, near), project(outer, near)];
-        polygon(front, "#a68d73");
-        if (near < 40) materialPanel(2, front, 0.68);
-        panel(outer, side, near - 0.004, 0, top, "#654f3e37");
+        polygon(front, plaster);
+        if (near < 40) materialPanel(2, front, 0.60);
+        panel(outer, side, near - 0.004, 0, top, plaster + "5e");
+        panel(outer, side, near - 0.005, 0, top, "#404b6a32");
         panel(outer, side, near - 0.005, 0.018, 0.36, "#796d57");
         panel(outer, side, near - 0.006, 0.36, 0.425, "#b49a77");
-        panel(outer, side, near - 0.006, top - 0.18, top - 0.105, "#cbb191");
+        panel(outer, side, near - 0.006, top - 0.18, top - 0.105, trim);
         if (near < 28) {
           for (const fraction of [0.27, 0.68]) {
             const x = outer + (side - outer) * fraction;
@@ -668,7 +689,7 @@
         project(side + 0.008, near, 0.011), project(side + 0.008, far, 0.011)], near < 24 ? 0.72 : 0);
       sidePanel(side + 0.008, near, far, 0.39, 0.48, "#ab8f6c");
       for (const corner of [near, far - 0.19]) {
-        sidePanel(side + 0.010, corner, corner + 0.16, 0.48, top - 0.16, "#e1c098");
+        sidePanel(side + 0.010, corner, corner + 0.16, 0.48, top - 0.16, trim);
       }
       if (twoFloors) {
         sidePanel(side + 0.012, near, far, 2.75, 2.87, "#b18c68");
@@ -736,14 +757,14 @@
       const trunk = Math.max(0.75, size * 0.086);
       const bend = (shape - 0.5) * size * 0.68;
       line([[x, y], [x - bend * 0.83, y - size * 0.64], [x - bend, y - size * 0.93]], "#51412e", trunk);
-      const palettes = ["#4f5535", "#5d6844", "#6c754a", "#8c8d55", "#a29e5e"];
+
       for (let leaf = 0; leaf < 13; leaf += 1) {
         const hash = index * 3.1 + leaf * 6.2;
         const offset = -0.66 + noise(hash) * 1.32;
         const level = 0.69 + noise(hash + 6) * 0.89;
         const w = 0.16 + noise(hash + 5.6) * 0.35;
         ellipse(x + (offset * size) - bend, y - level * size, size * w, size * (0.115 + w * 0.54),
-          palettes[leaf % palettes.length], offset * 0.35);
+          LEAF_PALETTE[(leaf + index) % LEAF_PALETTE.length], offset * 0.35);
       }
     }
 
@@ -853,7 +874,7 @@
             const bladeHeight = size * (0.24 + noise(index + leaf * 3.1) * (mining ? 0.64 : 0.52));
             const origin = x + (leaf - 3.5) * size * 0.07;
             const tip = origin + lean;
-            const leafColor = leaf % 3 === 0 ? "#bcb575" : leaf % 3 === 1 ? "#6e794a" : "#3c5538";
+            const leafColor = LEAF_PALETTE[(leaf + Math.abs(index) + (mining ? 2 : 0)) % LEAF_PALETTE.length];
             polygon([[origin - size * 0.034, y], [origin + lean * 0.28, y - bladeHeight * 0.56],
               [tip, y - bladeHeight], [origin + lean * 0.54, y - bladeHeight * 0.46], [origin + size * 0.042, y]], leafColor);
             if (z < 12 && leaf % 2 === 0) line([[origin, y], [tip, y - bladeHeight]], "#e1ce8c76", Math.max(0.24, size * 0.022));
@@ -861,7 +882,7 @@
           if (z < 20 && index % 3 === 0) {
             for (let spot = 0; spot < 3; spot += 1) {
               ellipse(x + size * (noise(index + spot * 2.6) - 0.5), y - size * (0.13 + spot * 0.12),
-                size * 0.077, size * 0.047, spot % 2 ? "#dbc578" : "#c48a65", -0.42);
+                size * 0.094, size * 0.052, FLOWER_PALETTE[(spot + Math.abs(index)) % FLOWER_PALETTE.length], -0.42);
             }
           }
         }
@@ -1275,53 +1296,111 @@
       line([[tailX * 0.84, -13], [tailX, -8]], "#e0d3b5", 5.7);
     }
 
-    function wolf(run) {
-      const lag = Number.isFinite(run.wolfLag) ? run.wolfLag : 1.7;
-      const screenLimit = Math.min(2.04, 8.6 * (1 - (foot - horizon) / (height * 0.903 - horizon)));
-      const depth = -Math.max(0.55, Math.min(lag, screenLimit));
-      const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
-      const offset = (naturalX > 0.47 ? -1 : 1) * (run.wagonMode === "inside" ? 0.12 : 0.26);
-      const trailX = naturalX + offset;
-      const elevation = run.wolfElevation ?? 0;
-      const [x, y, factor] = project(trailX, depth, elevation);
-      const stride = run.wolfStride ?? run.distance * 1.54;
-      const spriteHeight = Math.min(width * 0.23, height * 0.112) * (0.96 + (factor - 1) * 0.62);
-      ellipse(x, y + 1, spriteHeight * 0.28, spriteHeight * 0.075, "#2c241b61");
-      if (elevation < 0.15 && !run.ended) motionDust(x, y, spriteHeight * 0.4, stride, true);
+    function smoothStep(value) {
+      const t = Math.max(0, Math.min(1, value));
+      return t * t * (3 - 2 * t);
+    }
+
+    function jumpEffects(run, landing, catchProgress, reducedMotion) {
+      if (reducedMotion) return;
+      const power = Math.min(1, run.jumpHeight / 1.22);
+      if (catchProgress === null && power > 0.14) {
+        ctx.save();
+        ctx.globalAlpha = power * 0.52;
+        for (let index = 0; index < 8; index += 1) {
+          const side = index % 2 === 0 ? -1 : 1;
+          const drift = (run.distance * 0.21 + index * 0.381) % 1;
+          const depth = 16 - drift * 19;
+          const edge = side * (1.20 + noise(index * 2.8) * 0.29);
+          const first = project(edge, depth + 0.90 + power * 1.1);
+          const second = project(edge, depth);
+          line([first, second], index % 3 === 1 ? "#98d3d4" : "#ffe4a0", Math.max(0.7, second[2] * 1.24));
+        }
+        ctx.restore();
+      }
+
+      const catchDust = catchProgress === null ? 0 : Math.max(0, 1 - catchProgress * 2.75);
+      const intensity = Math.max(landing, catchDust * 0.85);
+      if (intensity < 0.02) return;
+      const [x, floor] = project(run.playerX, 0, run.elevation ?? 0);
+      const travel = 1 - intensity;
       ctx.save();
-      ctx.translate(x, y - Math.abs(Math.sin(stride)) * 1.55);
-      const lean = (run.playerX - naturalX) * 0.10;
-      if (!spriteFrame(wolfSprites, 4, gaitPhase(stride, 4), spriteHeight, lean)) fallbackGuara(spriteHeight, stride);
+      ctx.globalAlpha = intensity * 0.65;
+      for (let i = 0; i < 9; i += 1) {
+        const offset = i - 4;
+        const spread = width * (0.008 + travel * 0.016);
+        const radius = width * (0.004 + noise(i * 9.8) * 0.007);
+        ellipse(x + offset * spread, floor - Math.sin(i * 1.44) * travel * radius * 2.4,
+          radius, radius * 0.49, i % 3 ? "#eac492" : "#fff1c5", offset * 0.23);
+      }
       ctx.restore();
     }
 
-    function player(run) {
+    function wolf(run, catchProgress) {
+      const catching = catchProgress !== null;
+      const settle = catching ? smoothStep(catchProgress / 0.77) : 0;
+      const lag = Number.isFinite(run.wolfLag) ? run.wolfLag : 1.7;
+      const nearLimit = height * 0.869 - cameraTravel * 1.26;
+      const screenLimit = Math.min(1.79, 8.6 * (1 - (foot - horizon) / (nearLimit - horizon)));
+      const distanceBehind = Math.max(0.54, Math.min(lag, screenLimit));
+      const depth = -distanceBehind * (1 - settle) - 0.05 * settle;
+      const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
+      const inside = run.wagonMode === "inside";
+      const trailX = naturalX + (inside ? 0.14 : 0.37);
+      const flank = run.playerX < -0.6 ? 1 : -1;
+      const sideByLia = run.playerX + flank * (inside ? 0.24 : 0.34);
+      const lateral = trailX + (sideByLia - trailX) * settle;
+      const naturalElevation = run.wolfElevation ?? 0;
+      const elevation = naturalElevation + ((run.elevation ?? 0) - naturalElevation) * settle;
+      const [worldX, y, factor] = project(lateral, depth, elevation);
+      const stride = (run.wolfStride ?? run.distance * 1.54) + (catching ? Math.min(catchProgress, 0.77) * 13.5 : 0);
+      const size = Math.min(width * 0.286, height * 0.137) * (0.97 + (factor - 1) * 0.49);
+      const margin = size * 0.44;
+      const x = Math.max(margin, Math.min(width - margin, worldX));
+      const stepBob = Math.abs(Math.sin(stride)) * 1.55 * (1 - settle);
+      ellipse(x, y + 1, size * 0.29, size * 0.089, "#21212b8a");
+      if (elevation < 0.15 && (!run.ended || settle < 0.91)) motionDust(x, y, size * 0.4, stride, true);
+      ctx.save();
+      ctx.translate(x, y - stepBob);
+      if (catching && flank > 0 && catchProgress > 0.45) ctx.scale(-1, 1);
+      const lean = (run.playerX - naturalX) * 0.085 * (1 - settle);
+      if (!spriteFrame(wolfSprites, 4, gaitPhase(stride, 4), size, lean)) fallbackGuara(size, stride);
+      ctx.restore();
+    }
+
+    function player(run, landing, catchProgress, reducedMotion) {
       const elevation = run.elevation ?? 0;
-      const [x, y] = project(run.playerX, 0, elevation + run.jumpHeight);
+      const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
+      const lift = run.jumpHeight * (reducedMotion ? 1 : 1.48) * (1 - stumble);
+      const [x, y] = project(run.playerX, 0, elevation + lift);
       const [, floor] = project(run.playerX, 0, elevation);
       const jumpHeight = floor - y;
       const phase = run.stride;
-      const swing = Math.sin(phase);
+      const swing = Math.sin(phase) * (1 - stumble);
       const airborne = jumpHeight > 2;
-      const crouching = run.ducking && !airborne;
-      const heightFactor = crouching ? 0.51 : 1;
+      const crouching = (run.ducking || stumble > 0.3) && !airborne;
+      const heightFactor = crouching ? 0.61 : 1;
       const bob = airborne ? 0 : Math.abs(swing) * 1.4;
-      const s = Math.min(width * 0.3, height * 0.159) / 107;
-      ellipse(x, floor + 1, 22 * s + jumpHeight * 0.07, 5.6 * s, airborne ? "#30271846" : "#2e211b7a");
+      const size = Math.min(width * 0.469, height * 0.232);
+      const s = size / 118;
+      ellipse(x, floor + 1, 19 * s + jumpHeight * 0.07, 4.9 * s,
+        airborne ? "#24273755" : "#2024338f");
       if (!airborne && !run.ended) motionDust(x, floor, 24 * s, phase, elevation > 0.1);
-      const lean = (run.lane - run.playerX) * 0.104 + swing * 0.017;
-      const spriteHeight = Math.min(width * 0.365, height * 0.177);
+      const flank = run.playerX < -0.6 ? 1 : -1;
+      const lean = (run.lane - run.playerX) * 0.097 * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
+      const squash = reducedMotion ? 0 : landing * 0.10;
+      const spriteHeight = size * (1 - squash) * (1 - stumble * 0.065);
       ctx.save();
       ctx.translate(x, y - bob * s * 0.67);
       const rendered = (airborne || crouching)
-        ? spriteFrame(liaActions, 2, crouching ? 1 : 0, spriteHeight * (crouching ? 0.66 : 0.96), lean, crouching ? 1.30 : 1)
-        : spriteFrame(liaSprites, 4, gaitPhase(phase, 4), spriteHeight, lean);
+        ? spriteFrame(liaActions, 2, crouching ? 1 : 0, spriteHeight * (crouching ? 0.67 : 0.96), lean, crouching ? 1.28 : 1)
+        : spriteFrame(liaSprites, 4, gaitPhase(phase, 4), spriteHeight, lean, 1 + squash * 0.82);
       ctx.restore();
       if (rendered) return;
       ctx.save();
       ctx.translate(x, y - (56 * heightFactor + bob) * s);
       ctx.scale(s * (crouching ? 1.17 : 1), s * heightFactor);
-      ctx.rotate((run.lane - run.playerX) * 0.125 + swing * 0.027 + (crouching ? 0.14 : 0));
+      ctx.rotate(lean + (crouching ? 0.10 : 0));
       leg(-7, swing, true, airborne, crouching);
       leg(7, -swing, false, airborne, crouching);
       arm(-1, -swing, true, crouching);
@@ -1368,11 +1447,16 @@
     }
 
 
-    function draw(run) {
+    function draw(run, presentation = {}) {
       const { distance } = run;
+      const { catchProgress = null, landing = 0, reducedMotion = false } = presentation;
+      const jumpTravel = catchProgress === null ? Math.min(1, run.jumpHeight / 1.23) : 0;
+      const bump = catchProgress === null ? 0 : Math.sin(catchProgress * 20) * Math.max(0, 0.62 - catchProgress * 2.7);
+      cameraTravel = reducedMotion ? 0 : (jumpTravel - landing * 0.59 + bump * 0.52) * Math.min(25, height * 0.035);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       lastRun = run;
+      lastPresentation = presentation;
       const blend = miningBlend(distance);
       landscape(distance, blend);
       sceneryFloor(blend);
@@ -1383,6 +1467,7 @@
       roadside(distance);
       globalThis.TrilhasTrain?.draw(ctx, { project, distance });
       fence(distance);
+      jumpEffects(run, landing, catchProgress, reducedMotion);
 
       const visible = run.entities
         .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : 72))
@@ -1409,8 +1494,8 @@
           entity(item, distance);
         }
       }
-      wolf(run);
-      player(run);
+      wolf(run, catchProgress);
+      player(run, landing, catchProgress, reducedMotion);
       for (const item of visible) {
         if (!walkable(item) && !tickets.has(item) && item.z < distance && item.z > distance - 3.45) entity(item, distance);
         if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") wagons?.drawOverlay?.(item, run);

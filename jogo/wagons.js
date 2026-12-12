@@ -155,15 +155,15 @@
       ctx.save();
       ctx.globalAlpha *= intensity;
       const halo = ctx.createRadialGradient(x, y, 0, x, y, unit * 3.3);
-      halo.addColorStop(0, "#ffce80ab");
-      halo.addColorStop(1, "#ef974a00");
+      halo.addColorStop(0, "#ffd477be");
+      halo.addColorStop(1, "#ef934800");
       ctx.fillStyle = halo;
       ctx.fillRect(x - unit * 3.3, y - unit * 3.3, unit * 6.6, unit * 6.6);
-      ctx.fillStyle = "#513624";
+      ctx.fillStyle = "#513428";
       ctx.fillRect(x - unit * 0.48, y - unit * 0.78, unit * 0.96, unit * 1.46);
-      ctx.fillStyle = "#f1b15e";
+      ctx.fillStyle = "#ffb855";
       ctx.fillRect(x - unit * 0.29, y - unit * 0.57, unit * 0.58, unit * 1.05);
-      ctx.fillStyle = "#ffe4a1";
+      ctx.fillStyle = "#fff1b2";
       ctx.fillRect(x - unit * 0.14, y - unit * 0.44, unit * 0.26, unit * 0.66);
       ctx.restore();
     }
@@ -192,8 +192,8 @@
       const slope = (depth) => mix(base, crown, (depth - from) / (to - from));
       for (const side of [-WALKWAY, WALKWAY]) {
         face(lane, from, to, [[side, base], [side, crown]], [[side, 0.04], [side, 0.04]],
-          side === -WALKWAY ? "#745038" : "#4a392d");
-        rail(lane, from, to, side, base + 0.085, crown + 0.085, "#dab583", 2.3);
+          side === -WALKWAY ? "#8c5235" : "#574038");
+        rail(lane, from, to, side, base + 0.085, crown + 0.085, "#cbdcaa", 2.3);
         rail(lane, from, to, side, base + 0.051, crown + 0.051, "#563a2a", 2.8);
       }
       strip(lane, from, to, -WALKWAY, WALKWAY, base + 0.028, crown + 0.028,
@@ -204,7 +204,7 @@
       }
       for (const fraction of [0.29, 0.62]) {
         const depth = mix(from, to, fraction);
-        chevron(lane, depth, slope(depth + 0.13) + 0.064, descending ? "#f1cd9aba" : "#ffe6a9f2");
+        chevron(lane, depth, slope(depth + 0.13) + 0.064, descending ? "#ffdd9bde" : "#b8eed1f2");
       }
       if (Math.abs(base - crown) > 0.8) {
         for (const fraction of [0.27, 0.56, 0.82]) {
@@ -248,9 +248,9 @@
         const bottom = mix(ground, top, 0.39);
         const head = mix(ground, top, 0.81);
         wall(lane, start - 0.038, end + 0.038, side, bottom - 0.025, head + 0.041, through ? "#cba879" : "#7a6245");
-        wall(lane, start, end, side, bottom, head, through ? "#b5b7a3" : "#1e3638");
+        wall(lane, start, end, side, bottom, head, through ? "#a6c9bf" : "#18384b");
         wall(lane, start + 0.03, end - 0.03, side, mix(bottom, head, 0.66), head - 0.03,
-          through ? "#dce0ba8a" : "#7d938e8f");
+          through ? "#e3f0d78a" : "#8ebdc58f");
         wall(lane, mix(start, end, 0.51), mix(start, end, 0.59), side, bottom, head,
           through ? "#785738" : "#7c8065");
       }
@@ -258,15 +258,15 @@
 
     function endFrame(lane, depth, floor, ceiling, interior, near, cutRoof = false) {
       if (depth < NEAR) return;
-      const fill = near ? "#4b5646" : "#3b493b";
+      const fill = near ? "#23696a" : "#164b56";
       const cap = ceiling - 0.10;
       const jamb = interior ? 0.273 : 0.34;
       endPanel(lane, depth, -HALF, -jamb, floor, cap, fill);
       endPanel(lane, depth, jamb, HALF, floor, cap, fill);
       if (!interior) {
-        endPanel(lane, depth, -jamb, jamb, floor, cap, "#38443a");
-        endPanel(lane, depth - 0.008, -0.159, 0.159, floor + 0.11, cap - 0.12, "#586553");
-        endPanel(lane, depth - 0.014, -0.129, 0.129, cap - 0.80, cap - 0.37, "#273b37");
+        endPanel(lane, depth, -jamb, jamb, floor, cap, "#153c4a");
+        endPanel(lane, depth - 0.008, -0.159, 0.159, floor + 0.11, cap - 0.12, "#2a7d79");
+        endPanel(lane, depth - 0.014, -0.129, 0.129, cap - 0.80, cap - 0.37, "#18394d");
         endPanel(lane, depth - 0.017, -0.121, 0.121, cap - 0.51, cap - 0.392, "#97a69c4a");
         endPanel(lane, depth - 0.019, 0.096, 0.141, floor + 0.49, floor + 0.55, "#d2aa72");
         for (const side of [-0.249, 0.249]) {
@@ -274,7 +274,7 @@
         }
       }
       if (!cutRoof) {
-        endPanel(lane, depth, -HALF, HALF, cap, ceiling + 0.053, "#696357");
+        endPanel(lane, depth, -HALF, HALF, cap, ceiling + 0.053, "#35545c");
         beam(lane, depth - 0.018, -HALF + 0.018, HALF - 0.018, ceiling + 0.017,
           "#c8a576", 1.7);
       }
@@ -290,15 +290,15 @@
       const rim = summit - 0.135;
       const shoulder = summit - 0.055;
       const tiles = [
-        [-HALF - 0.028, -0.34, rim, shoulder, "#695e51", 0, 0.13],
-        [-0.34, -0.21, shoulder, summit, "#a79578", 0.13, 0.29],
-        [-0.21, 0.21, summit, summit, "#aea18a", 0.29, 0.71],
-        [0.21, 0.34, summit, shoulder, "#8d806e", 0.71, 0.87],
-        [0.34, HALF + 0.028, shoulder, rim, "#5c5b52", 0.87, 1],
+        [-HALF - 0.028, -0.34, rim, shoulder, "#3e5962", 0, 0.13],
+        [-0.34, -0.21, shoulder, summit, "#597d8a", 0.13, 0.29],
+        [-0.21, 0.21, summit, summit, "#749198", 0.29, 0.71],
+        [0.21, 0.34, summit, shoulder, "#4e697b", 0.71, 0.87],
+        [0.34, HALF + 0.028, shoulder, rim, "#304953", 0.87, 1],
       ];
       for (const [left, right, a, b, color, v0, v1] of tiles) {
         face(lane, from, to, [[left, a], [left, a]], [[right, b], [right, b]], color,
-          { name: "roof", opacity: 0.84, v0, v1 });
+          { name: "roof", opacity: 0.67, v0, v1 });
       }
       const length = to - from;
       for (let index = 1; index < 7; index += 1) {
@@ -321,11 +321,11 @@
         ctx.save();
         ctx.globalAlpha *= roofOpacity;
         const side = lane < -0.1 ? HALF : -HALF;
-        const lit = side < 0 ? "#596b50" : "#3b5146";
-        panels(lane, from, to, side, floor, top, lit, { name: "side", opacity: 0.88 });
+        const lit = side < 0 ? "#2f8380" : "#17505b";
+        panels(lane, from, to, side, floor, top, lit, { name: "side", opacity: 0.65 });
         if (!atlas?.naturalWidth) windows(lane, from, to, side, floor, top, false);
-        rail(lane, from, to, side, floor + 0.115, floor + 0.115, "#bd8a5dd0", 1.65);
-        rail(lane, from, to, side, top - 0.04, top - 0.04, "#d4bb8ae1", 1.55);
+        rail(lane, from, to, side, floor + 0.115, floor + 0.115, "#d98058e0", 1.65);
+        rail(lane, from, to, side, top - 0.04, top - 0.04, "#f2c16dea", 1.55);
         endFrame(lane, to, floor, top, interior, false);
         endFrame(lane, from, floor, top, interior, true);
         roof(lane, from - 0.11, to + 0.085, summit, interior);
@@ -342,11 +342,11 @@
       wall(lane, from, to, inner, floor + 0.16, floor + 0.35, "#664536");
       endPanel(lane, from, left, right, floor + 0.153, floor + 0.35, "#6f4634");
       wall(lane, from + 0.03, to - 0.03, outer, floor + 0.35, floor + 0.71, "#825940");
-      const fabric = side < 0 ? "#774640" : "#674039";
+      const fabric = side < 0 ? "#a04d48" : "#32776a";
       strip(lane, from + 0.022, to - 0.022, left, right, floor + 0.376, floor + 0.376, fabric);
-      wall(lane, from + 0.034, to - 0.034, outer * 0.972, floor + 0.38, floor + 0.678, "#794a42");
+      wall(lane, from + 0.034, to - 0.034, outer * 0.972, floor + 0.38, floor + 0.678, side < 0 ? "#873b42" : "#286257");
       rail(lane, from + 0.019, to - 0.019, outer, floor + 0.699, floor + 0.699, "#c49568", 1.10);
-      rail(lane, from + 0.024, to - 0.024, inner, floor + 0.379, floor + 0.379, "#c28770", 1.05);
+      rail(lane, from + 0.024, to - 0.024, inner, floor + 0.379, floor + 0.379, "#e1aa78", 1.05);
     }
 
     function cabin(lane, from, to, floor, summit, reveal) {
@@ -362,13 +362,13 @@
       for (const side of [farSide, -farSide]) {
         const high = side === farSide;
         const finish = high ? ceiling : mix(ceiling, floor + 0.82, reveal);
-        const trim = high ? "#d6aa75" : "#a97a53";
+        const trim = high ? "#e5b276" : "#a56850";
         const wallTop = high ? finish : Math.max(finish, floor + 0.72);
         panels(lane, from, to, side, floor, wallTop, trim,
           { name: "interior", opacity: high ? 0.86 : 0.73, v0: high ? 0 : 0.44 });
         if (high && !atlas?.naturalWidth) windows(lane, from, to, side, floor, finish, true);
-        rail(lane, from, to, side, wallTop + 0.005, wallTop + 0.005, "#efc590db", 2.1);
-        rail(lane, from, to, side, floor + 0.065, floor + 0.065, "#4d302b", 2.3);
+        rail(lane, from, to, side, wallTop + 0.005, wallTop + 0.005, "#ffd18edb", 2.1);
+        rail(lane, from, to, side, floor + 0.065, floor + 0.065, "#553034", 2.3);
 
         const seatCount = clamp(Math.floor((to - from) / 1.78), 3, 7);
         for (let index = seatCount - 1; index >= 0; index -= 1) {
