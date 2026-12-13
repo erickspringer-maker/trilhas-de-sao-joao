@@ -15,6 +15,8 @@
   <script defer src="simulation.js"></script>
   <script defer src="train.js"></script>
   <script defer src="wagons.js"></script>
+  <script defer src="skylife.js"></script>
+  <script defer src="sceneryfx.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
@@ -32,6 +34,8 @@
     <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
     <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
     <symbol id="ic-muted" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/></symbol>
+    <symbol id="ic-nugget" viewBox="0 0 24 24"><path d="m3 14 3-7 7-1 6 3 2 6-5 4-8-1Z"/><path d="m6 7 5 4 8-2m-8 2-3 7m3-7 5 8"/></symbol>
+    <symbol id="ic-diamond" viewBox="0 0 24 24"><path d="M3 9l4-4h10l4 4-9 11Z"/><path d="M3 9h18M7 5l2 4 3 11m5-15-2 4-3 11"/></symbol>
     <symbol id="ic-ticket" viewBox="0 0 24 24"><path d="M3 7h18v4a1 1 0 0 0 0 2v4H3v-4a1 1 0 0 0 0-2V7Zm12 2v1m0 2v1m0 2v1"/></symbol>
   </svg>
 
@@ -58,8 +62,18 @@
         </div>
         <div class="hud-row stats-bar">
           <div class="score">
-            <span class="metric-label">Pontos</span>
-            <strong id="points">0</strong>
+            <div>
+              <span class="metric-label">Pontos</span>
+              <strong id="points">0</strong>
+            </div>
+            <div class="treasure-totals" aria-label="Tesouros coletados">
+              <span class="treasure-count nugget-count" title="Pepitas de ouro">
+                <svg aria-hidden="true"><use href="#ic-nugget"/></svg><span class="visually-hidden">Pepitas de ouro</span><b id="nugget-count">0</b>
+              </span>
+              <span class="treasure-count diamond-count" title="Diamantes">
+                <svg aria-hidden="true"><use href="#ic-diamond"/></svg><span class="visually-hidden">Diamantes</span><b id="diamond-count">0</b>
+              </span>
+            </div>
           </div>
           <div class="travel">
             <span class="metric-label" id="ticket-progress">Bilhetes</span>
@@ -93,7 +107,7 @@
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
-          <p class="intro-subtitle">Atravesse os vagões e colecione bilhetes até o Lenheiro.</p>
+          <p class="intro-subtitle">Atravesse os vagões e recolha tesouros até o Lenheiro.</p>
           <div class="intro-actions">
             <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
             <button type="button" class="install-button" id="install-app" hidden>Instalar jogo</button>
@@ -103,6 +117,10 @@
           <p class="input-hint hint-keys">Setas para mover · Espaço para pular · ↓ para abaixar</p>
           <p class="offline-status" id="offline-status" role="status" hidden></p>
         </div>
+      </section>
+
+      <section class="panel chase-opening" id="chase-opening" aria-label="Abertura da perseguição" hidden>
+        <button type="button" class="install-button opening-skip" id="skip-opening">Pular abertura <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
       </section>
 
       <section class="panel curtain" id="paused" aria-labelledby="pause-title" hidden>
@@ -122,6 +140,8 @@
             <div><dt>Distância</dt><dd id="result-distance">0 m</dd></div>
             <div><dt>Bilhetes</dt><dd id="result-tickets">0</dd></div>
             <div><dt>Recorde</dt><dd id="result-best">0</dd></div>
+            <div><dt>Pepitas</dt><dd id="result-nuggets">0</dd></div>
+            <div><dt>Diamantes</dt><dd id="result-diamonds">0</dd></div>
           </dl>
           <button type="button" class="primary-button" id="restart">Jogar de novo <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
           <button type="button" class="text-button" id="finish-menu">Voltar ao início</button>
@@ -140,7 +160,7 @@
           <div><dt>Abaixar</dt><dd><kbd>↓</kbd></dd></div>
           <div><dt>Pausar</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
-        <p class="route-guide">Use as rampas para correr pelos tetos ou pelo corredor dos vagões. Alguns bilhetes ficam lá em cima.</p>
+        <p class="route-guide">Use as rampas para correr pelos tetos ou pelo corredor dos vagões. Lá em cima também há tesouros. Pepitas valem 5 pontos e diamantes, 40.</p>
       </section>
       <section class="guide-block">
         <h2>Cartão de viagem</h2>

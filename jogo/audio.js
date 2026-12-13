@@ -272,6 +272,13 @@
       duck(when) {
         breath(effects, when, { frequency: 1240, endFrequency: 420, duration: 0.23, level: 0.14, q: 0.71 });
       },
+      nugget(when) {
+        tone(effects, when, { pitch: 675, endPitch: 923, duration: 0.085, level: 0.035 });
+      },
+      diamond(when) {
+        pluck(effects, when, 1095, 0.088, 0.24);
+        pluck(effects, when + 0.045, 1520, 0.062, 0.26);
+      },
       ticket(when) {
         pluck(effects, when, 880, 0.111, 0.204);
         pluck(effects, when + 0.049, 1319, 0.070, 0.217);

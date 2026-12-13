@@ -7,11 +7,13 @@
   const renderer = globalThis.TrilhasRender.createRenderer(world);
   const byId = (id) => document.getElementById(id);
   const stage = byId("stage");
-  const views = { intro: byId("intro"), paused: byId("paused"), finished: byId("finished") };
-  const buttons = { intro: byId("start"), paused: byId("resume"), finished: byId("restart") };
+  const views = { intro: byId("intro"), opening: byId("chase-opening"), paused: byId("paused"), finished: byId("finished") };
+  const buttons = { intro: byId("start"), opening: byId("skip-opening"), paused: byId("resume"), finished: byId("restart") };
   const hud = byId("hud");
   const controls = byId("controls");
   const points = byId("points");
+  const nuggetCount = byId("nugget-count");
+  const diamondCount = byId("diamond-count");
   const district = byId("district");
   const ticketProgress = byId("ticket-progress");
   const soundButton = byId("sound-button");
@@ -25,6 +27,7 @@
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const catchDuration = 920;
   const landingDuration = 230;
+  const openingDuration = 3.2;
 
   const storedScore = Number(readSetting(scoreKey));
   let best = Number.isSafeInteger(storedScore) && storedScore > 0 ? storedScore : 0;
@@ -33,6 +36,9 @@
   let view = "intro";
   let frameId = 0;
   let previousTime = 0;
+  let worldSeconds = 0;
+  let openingElapsed = 0;
+  let openingRun;
   let noticeUntil = 0;
   let gesture = null;
   let catchStarted = 0;
@@ -100,6 +106,10 @@
   function refreshHud() {
     const score = numbers.format(run.score);
     if (points.textContent !== score) points.textContent = score;
+    const gold = numbers.format(run.nuggets);
+    const gems = numbers.format(run.diamonds);
+    if (nuggetCount.textContent !== gold) nuggetCount.textContent = gold;
+    if (diamondCount.textContent !== gems) diamondCount.textContent = gems;
 
     const place = sim.DISTRICTS[sim.districtAt(run.distance)];
     if (district.textContent !== place.name) {
@@ -144,6 +154,8 @@
     byId("result-score").textContent = numbers.format(run.score);
     byId("result-distance").textContent = numbers.format(Math.floor(run.distance)) + " m";
     byId("result-tickets").textContent = numbers.format(run.tickets);
+    byId("result-nuggets").textContent = numbers.format(run.nuggets);
+    byId("result-diamonds").textContent = numbers.format(run.diamonds);
     byId("result-best").textContent = numbers.format(best);
   }
 
@@ -152,6 +164,7 @@
     if (view === "catching") catchProgress = Math.min(1, Math.max(0, (now - catchStarted) / catchDuration));
     if (view === "finished") catchProgress = 1;
     renderer.draw(run, {
+      seconds: worldSeconds,
       catchProgress,
       landing: view === "running" ? Math.max(0, 1 - (now - landingAt) / landingDuration) : 0,
       reducedMotion: motionPreference.matches,
@@ -181,6 +194,7 @@
 
     const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
+    worldSeconds += dt;
     const wasAirborne = run.jumpTime !== null;
     sim.step(run, dt);
     if (wasAirborne && run.jumpTime === null) landingAt = now;
@@ -201,8 +215,8 @@
     if (run.event === "card") {
       sound.play("card");
       showNotice("Cartão completo · +150 pontos", now);
-    } else if (run.event === "ticket") {
-      sound.play("ticket");
+    } else if (run.event === "ticket" || run.event === "nugget" || run.event === "diamond") {
+      sound.play(run.event);
     }
     if (noticeUntil && now >= noticeUntil) {
       noticeUntil = 0;
@@ -224,16 +238,68 @@
     beginFrames();
   }
 
-  function start() {
+  function startRun() {
+    if (frameId) cancelAnimationFrame(frameId);
+    frameId = 0;
+    openingRun = null;
+    refreshHud();
+    beginFrames();
+    showNotice("Pegue as pepitas. Pule a caixa ou mude de faixa.", previousTime);
+  }
+
+  function paintOpening() {
+    const progress = openingElapsed / openingDuration;
+    const step = Math.sin(progress * Math.PI);
+    const distance = -38 * (1 - progress);
+    openingRun.distance = distance;
+    openingRun.playerX = -0.26 * step + Math.sin(progress * Math.PI * 3) * 0.035;
+    openingRun.stride = distance * 1.65;
+    openingRun.wolfStride = distance * 1.76;
+    openingRun.wolfX = run.wolfX - 0.20 * step;
+    openingRun.wolfLag = run.wolfLag + 0.22 * (1 - progress) - 0.78 * step;
+    renderer.draw(openingRun, {
+      introProgress: progress,
+      seconds: worldSeconds,
+      reducedMotion: motionPreference.matches,
+    });
+  }
+
+  function openingFrame(now) {
+    frameId = 0;
+    if (view !== "opening" || document.hidden) return;
+    if (motionPreference.matches) {
+      startRun();
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+    previousTime = now;
+    openingElapsed = Math.min(openingDuration, openingElapsed + dt);
+    worldSeconds += dt;
+    paintOpening();
+    sound.update(openingRun, dt);
+    if (openingElapsed === openingDuration) startRun();
+    else frameId = requestAnimationFrame(openingFrame);
+  }
+
+  function start(withOpening) {
     seenHints.clear();
+    worldSeconds = 0;
+    openingElapsed = 0;
     catchStarted = 0;
     landingAt = -Infinity;
     run = sim.createRun(Math.floor(Math.random() * 0x100000000));
-    refreshHud();
     sound.activate();
+    if (withOpening && !motionPreference.matches) {
+      openingRun = { ...run };
+      setView("opening");
+      sound.start();
+      previousTime = performance.now();
+      paintOpening();
+      frameId = requestAnimationFrame(openingFrame);
+      return;
+    }
     sound.start();
-    beginFrames();
-    showNotice("Pule a caixa baixa ou mude de faixa.", previousTime);
+    startRun();
   }
 
   function input(action) {
@@ -257,9 +323,10 @@
     }
   }
 
-  buttons.intro.addEventListener("click", start);
+  buttons.intro.addEventListener("click", () => start(true));
+  buttons.opening.addEventListener("click", startRun);
   buttons.paused.addEventListener("click", resume);
-  buttons.finished.addEventListener("click", start);
+  buttons.finished.addEventListener("click", () => start(false));
   byId("pause-menu").addEventListener("click", () => setView("intro"));
   byId("finish-menu").addEventListener("click", () => setView("intro"));
   byId("pause-button").addEventListener("click", togglePause);
@@ -285,6 +352,11 @@
     if (event.code === "KeyM") {
       event.preventDefault();
       toggleSound();
+      return;
+    }
+    if (event.key === "Escape" && view === "opening") {
+      event.preventDefault();
+      startRun();
       return;
     }
     if (event.key === "Escape" && (view === "running" || view === "paused")) {
@@ -334,6 +406,18 @@
   stage.addEventListener("lostpointercapture", clearGesture);
 
   document.addEventListener("visibilitychange", () => {
+    if (view === "opening") {
+      if (document.hidden) {
+        if (frameId) cancelAnimationFrame(frameId);
+        frameId = 0;
+        sound.pause();
+      } else if (!frameId) {
+        sound.resume();
+        previousTime = performance.now();
+        frameId = requestAnimationFrame(openingFrame);
+      }
+      return;
+    }
     if (!document.hidden) return;
     if (view === "running") setView("paused");
     if (view === "catching") showResult();
@@ -341,7 +425,8 @@
 
   function resize() {
     renderer.resize();
-    renderFrame(performance.now());
+    if (view === "opening") paintOpening();
+    else renderFrame(performance.now());
   }
 
   const observer = new ResizeObserver(resize);

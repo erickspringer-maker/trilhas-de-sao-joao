@@ -86,6 +86,10 @@
     let lastRun;
     let lastPresentation;
     let cameraTravel = 0;
+    let openingClose = 0;
+    let openingPan = 0;
+    const skyLife = globalThis.TrilhasSky?.create(ctx);
+    const sceneryFx = globalThis.TrilhasSceneryFx?.create(ctx, project);
 
     function loadPanorama(file) {
       if (typeof Image !== "function") return null;
@@ -211,8 +215,10 @@
 
     function project(side, depth, altitude = 0) {
       const scale = 8.6 / (8.6 + depth);
-      const drift = cameraTravel * (0.27 + 0.73 * Math.min(1.25, scale));
-      return [center + side * lane * scale, horizon + (foot - horizon - altitude * meter) * scale + drift, scale];
+      const cameraWeight = 0.27 + 0.73 * Math.min(1.25, scale);
+      const x = center + side * lane * scale * (1 + openingClose * 0.18) + openingPan * cameraWeight;
+      const y = horizon + (foot - horizon - altitude * meter) * scale + cameraTravel * cameraWeight;
+      return [x, y, scale];
     }
 
     function strip(left, right, near, far, fill) {
@@ -394,7 +400,7 @@
       const scale = Math.max(width * 1.045 / image.naturalWidth, viewHeight / image.naturalHeight);
       const imageWidth = image.naturalWidth * scale;
       const imageHeight = image.naturalHeight * scale;
-      const drift = Math.sin(distance * 0.004) * (imageWidth - width) * 0.055;
+      const drift = Math.sin(distance * 0.004) * (imageWidth - width) * 0.055 + openingPan * 0.12;
       ctx.drawImage(image, (width - imageWidth) * 0.5 + drift, viewHeight - imageHeight, imageWidth, imageHeight);
     }
 
@@ -644,7 +650,7 @@
     }
 
     function house(at, distance, district) {
-      const lot = Math.round(at / 8.7);
+      const lot = Math.abs(Math.round(at / 8.7));
       const side = -1.82 - noise(lot * 7.1 + 0.5) * 0.22;
       const rawNear = at - distance;
       const span = (district === 0 ? 5.15 : 4.02) + noise(lot * 4.6 + 6) * 2.85;
@@ -827,7 +833,7 @@
 
     function roadside(distance) {
       const step = 8.7;
-      const start = Math.max(0, Math.floor((distance - 10) / step));
+      const start = Math.max(-5, Math.floor((distance - 10) / step));
       for (let index = start + 10; index >= start; index -= 1) {
         const at = index * step + 3.6;
         const local = globalThis.TrilhasSim.districtAt(at);
@@ -983,6 +989,48 @@
 
     function isWagon(item) {
       return item.kind === "wagonRoof" || item.kind === "wagonInside";
+    }
+
+    function collectible(item) {
+      return item.kind === "ticket" || item.kind === "nugget" || item.kind === "diamond";
+    }
+
+    function treasure(kind, phase, reducedMotion) {
+      const diamond = kind === "diamond";
+      ellipse(0, 1.3, diamond ? 7.9 : 8.8, 2.75, "#231d2166");
+      const hover = reducedMotion ? 0 : Math.sin(phase) * 1.9;
+      ctx.translate(0, (diamond ? -20 : -15) + hover);
+      if (diamond) {
+        polygon([[-15, -4], [-9, -12], [9, -12], [15, -4], [0, 13]], "#182d49");
+        polygon([[-12.8, -4.2], [-8.1, -10.3], [8.2, -10.3], [12.9, -4.2], [0, 10.6]], "#3086b6");
+        polygon([[-12.8, -4.2], [-3.5, -2.7], [0, 10.6]], "#64c5ee");
+        polygon([[-3.5, -2.7], [4.3, -2.7], [0, 10.6]], "#b8f8f4");
+        polygon([[4.3, -2.7], [12.9, -4.2], [0, 10.6]], "#436acc");
+        polygon([[-12.8, -4.2], [-8.1, -10.3], [-3.9, -10.3], [-3.5, -2.7]], "#88e1f6");
+        polygon([[-3.9, -10.3], [4.8, -10.3], [4.3, -2.7], [-3.5, -2.7]], "#e0fff4");
+        polygon([[4.8, -10.3], [8.2, -10.3], [12.9, -4.2], [4.3, -2.7]], "#64cee7");
+        line([[-8, -10.4], [4.4, -10.4]], "#f1ffff", 0.85);
+      } else {
+        ctx.rotate(reducedMotion ? -0.08 : -0.08 + Math.cos(phase) * 0.11);
+        polygon([[-13, -1], [-8.2, -8.5], [-2, -9.8], [1.8, -12], [8.8, -9.2], [11.7, -4],
+          [12.9, 1.8], [7.8, 6.4], [-1.6, 8], [-11.4, 4.8]], "#58311e");
+        polygon([[-11.4, -1], [-7.3, -7.4], [2.1, -10.2], [7.6, -8.2], [10.3, -3.6],
+          [11, 1.5], [6.7, 4.7], [-1.5, 6.4], [-10, 3.9]], "#c1792b");
+        polygon([[-11.4, -1], [-7.3, -7.4], [-2, -8.7], [-3.4, -1.9], [-7.2, 1.2]], "#f6bc55");
+        polygon([[-3.4, -1.9], [-2, -8.7], [2.1, -10.2], [7.6, -8.2], [5.7, -4.1], [0.5, -1.3]], "#ffe088");
+        polygon([[-7.2, 1.2], [-3.4, -1.9], [0.5, -1.3], [5.7, -4.1], [6.9, 0.5], [2.6, 3.5], [-1.8, 4.2]], "#e79b30");
+        polygon([[6.9, 0.5], [10.3, -3.6], [11, 1.5], [6.7, 4.7], [2.6, 3.5]], "#a85322");
+        line([[-5.6, -6.8], [-2.9, -7.5], [0.3, -7.9]], "#fff4be", 1.05);
+      }
+      const gleam = Math.max(0, 1 - Math.abs(Math.sin(phase * 0.51)) * 10);
+      if (!reducedMotion && gleam > 0.15) {
+        ctx.globalAlpha *= gleam * 0.82;
+        const x = diamond ? 7.5 : -3.7;
+        const y = diamond ? -10.2 : -8;
+        const span = 2.3 + 2.1 * gleam;
+        polygon([[x - span, y], [x - 0.8, y - 0.7], [x, y - span], [x + 0.8, y - 0.7],
+          [x + span, y], [x + 0.8, y + 0.7], [x, y + span], [x - 0.8, y + 0.7]], "#fffdf0");
+      }
     }
 
     function walkable(item) {
@@ -1182,7 +1230,7 @@
     }
 
 
-    function entity(item, distance) {
+    function entity(item, distance, seconds, reducedMotion) {
       if (item.kind === "arch") {
         arch(item, distance);
         return;
@@ -1194,7 +1242,9 @@
       ctx.translate(x, y);
       ctx.scale(s, s);
       if (item.kind === "ticket") {
-        ticket(item.ticket, distance * 0.6 + item.z * 0.25);
+        ticket(item.ticket, (reducedMotion ? 0 : distance * 0.6) + item.z * 0.25);
+      } else if (item.kind === "nugget" || item.kind === "diamond") {
+        treasure(item.kind, seconds * 4.1 + item.z * 0.47, reducedMotion);
       } else if (item.kind === "crate") {
         crate();
       } else {
@@ -1346,7 +1396,7 @@
       const depth = -distanceBehind * (1 - settle) - 0.05 * settle;
       const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
       const inside = run.wagonMode === "inside";
-      const trailX = naturalX + (inside ? 0.14 : 0.37);
+      const trailX = naturalX + (inside ? 0.14 : 0.37 + openingClose * 0.13);
       const flank = run.playerX < -0.6 ? 1 : -1;
       const sideByLia = run.playerX + flank * (inside ? 0.24 : 0.34);
       const lateral = trailX + (sideByLia - trailX) * settle;
@@ -1354,7 +1404,7 @@
       const elevation = naturalElevation + ((run.elevation ?? 0) - naturalElevation) * settle;
       const [worldX, y, factor] = project(lateral, depth, elevation);
       const stride = (run.wolfStride ?? run.distance * 1.54) + (catching ? Math.min(catchProgress, 0.77) * 13.5 : 0);
-      const size = Math.min(width * 0.286, height * 0.137) * (0.97 + (factor - 1) * 0.49);
+      const size = Math.min(width * 0.286, height * 0.137) * (0.97 + (factor - 1) * 0.49 + openingClose * 0.23);
       const margin = size * 0.44;
       const x = Math.max(margin, Math.min(width - margin, worldX));
       const stepBob = Math.abs(Math.sin(stride)) * 1.55 * (1 - settle);
@@ -1381,7 +1431,7 @@
       const crouching = (run.ducking || stumble > 0.3) && !airborne;
       const heightFactor = crouching ? 0.61 : 1;
       const bob = airborne ? 0 : Math.abs(swing) * 1.4;
-      const size = Math.min(width * 0.469, height * 0.232);
+      const size = Math.min(width * 0.469, height * 0.232) * (1 + openingClose * 0.26);
       const s = size / 118;
       ellipse(x, floor + 1, 19 * s + jumpHeight * 0.07, 4.9 * s,
         airborne ? "#24273755" : "#2024338f");
@@ -1449,21 +1499,31 @@
 
     function draw(run, presentation = {}) {
       const { distance } = run;
-      const { catchProgress = null, landing = 0, reducedMotion = false } = presentation;
+      const { catchProgress = null, introProgress = null, landing = 0, reducedMotion = false, seconds = 0 } = presentation;
+      openingClose = introProgress === null || reducedMotion ? 0 : 1 - smoothStep(introProgress);
+      openingPan = width * openingClose * (0.09 - 0.12 * smoothStep((introProgress ?? 0) / 0.74));
       const jumpTravel = catchProgress === null ? Math.min(1, run.jumpHeight / 1.23) : 0;
       const bump = catchProgress === null ? 0 : Math.sin(catchProgress * 20) * Math.max(0, 0.62 - catchProgress * 2.7);
-      cameraTravel = reducedMotion ? 0 : (jumpTravel - landing * 0.59 + bump * 0.52) * Math.min(25, height * 0.035);
+      cameraTravel = reducedMotion ? 0 : (jumpTravel - landing * 0.59 + bump * 0.52) * Math.min(25, height * 0.035)
+        - height * openingClose * 0.064;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       lastRun = run;
       lastPresentation = presentation;
       const blend = miningBlend(distance);
+      const environment = {
+        width, height, horizon, seconds, distance, reducedMotion,
+        cameraShift: cameraTravel,
+        district: globalThis.TrilhasSim.districtAt(distance),
+      };
       landscape(distance, blend);
+      skyLife?.(environment);
       sceneryFloor(blend);
       if (blend < 0.5 && !panorama?.naturalWidth) church();
       trackBed(distance);
       road(distance);
       vergeGrowth(distance, blend > 0.5);
+      sceneryFx?.(environment);
       roadside(distance);
       globalThis.TrilhasTrain?.draw(ctx, { project, distance });
       fence(distance);
@@ -1478,30 +1538,38 @@
         if (item.kind === "platform") platform(item, distance);
       }
       const cars = visible.filter(isWagon);
-      const tickets = new Map();
+      const wagonCollectibles = new Map();
       for (const item of visible) {
-        if (item.kind !== "ticket" || !(item.elevation > 0)) continue;
+        if (!collectible(item) || !(item.elevation > 0)) continue;
         const car = cars.find((candidate) => candidate.lane === item.lane && item.z > candidate.z && item.z < candidate.z + candidate.length);
-        if (car) tickets.set(item, car);
+        if (car) wagonCollectibles.set(item, car);
       }
       for (const item of visible) {
         if (isWagon(item)) {
           wagons?.draw(item, run);
-          for (const [ticket, car] of tickets) {
-            if (car === item && ticket.z >= distance - 3.25) entity(ticket, distance);
+          for (const [pickup, car] of wagonCollectibles) {
+            if (car === item && pickup.z >= distance - 3.25) entity(pickup, distance, seconds, reducedMotion);
           }
-        } else if (!walkable(item) && !tickets.has(item) && item.z >= distance) {
-          entity(item, distance);
+        } else if (!walkable(item) && !wagonCollectibles.has(item) && item.z >= distance) {
+          entity(item, distance, seconds, reducedMotion);
         }
       }
       wolf(run, catchProgress);
       player(run, landing, catchProgress, reducedMotion);
       for (const item of visible) {
-        if (!walkable(item) && !tickets.has(item) && item.z < distance && item.z > distance - 3.45) entity(item, distance);
+        if (!walkable(item) && !wagonCollectibles.has(item) && item.z < distance && item.z > distance - 3.45) {
+          entity(item, distance, seconds, reducedMotion);
+        }
         if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") wagons?.drawOverlay?.(item, run);
       }
       ctx.fillStyle = shade;
       ctx.fillRect(0, 0, width, height);
+      if (openingClose > 0) {
+        ctx.save();
+        ctx.globalAlpha *= openingClose * 0.78;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
     }
 
     resize();

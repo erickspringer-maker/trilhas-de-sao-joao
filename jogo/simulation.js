@@ -51,6 +51,20 @@
     { z: 229.5, kind: "ticket", lane: 1, ticket: "town", elevation: PLATFORM.height },
   ];
 
+  const OPENING_TREASURES = [
+    { lane: 0, positions: [4, 8, 12, 16, 27, 33, 37] },
+    { lane: 1, positions: [27.5, 31, 33, 36.5, 40], diamondIndex: 2 },
+    { lane: -1, positions: [47, 51, 55, 59, 65, 70] },
+    { lane: 0, elevation: WAGON_ROOF.height, positions: [87, 91, 95, 101, 104, 107], diamondIndex: 4 },
+    { lane: 1, positions: [84, 88, 92, 95, 102, 106, 110] },
+    { lane: 1, positions: [121, 124, 127, 134, 138] },
+    { lane: -1, elevation: WAGON_INSIDE.height, positions: [144, 148, 152, 159, 163, 166, 169], diamondIndex: 5 },
+    { lane: 0, positions: [142, 146, 151, 155, 159, 163, 169, 174] },
+    { lane: 0, elevation: RAMP.height, positions: [194, 196, 201, 203] },
+    { lane: 1, elevation: PLATFORM.height, positions: [226.7, 232] },
+  ];
+  const byDistance = (a, b) => a.z - b.z;
+
   function districtAt(distance) {
     const position = distance % 470;
     if (position < 155) return 0;
@@ -72,6 +86,13 @@
     run.nextId += 1;
   }
 
+  function appendTrail(run, { lane, positions, base = 0, elevation = 0, diamondIndex = -1 }) {
+    for (const [index, position] of positions.entries()) {
+      const kind = index === diamondIndex ? "diamond" : "nugget";
+      append(run, { z: base + position, kind, lane, elevation });
+    }
+  }
+
   function appendObstacle(run, z, lane) {
     const choice = random(run);
     if (choice < 0.31) append(run, { z, lane, kind: "crate" });
@@ -80,6 +101,7 @@
   }
 
   function appendRows(run) {
+    const previousCount = run.entities.length;
     while (run.nextRow < run.distance + VIEW_DISTANCE) {
       const z = run.nextRow;
       const safeLane = LANES[Math.floor(random(run) * LANES.length)];
@@ -88,6 +110,8 @@
 
       const ticket = STAMP_TYPES[run.nextStamp];
       const pattern = random(run);
+      const diamondInterval = districtAt(z) === 2 ? 4 : 6;
+      const diamondRow = run.generatedRows % diamondInterval === 2;
       if (pattern < 0.16) {
         const wagon = pattern < 0.08
           ? (random(run) < 0.35 ? { ...WAGON_ROOF, length: 56.5, cars: 3 } : WAGON_ROOF)
@@ -97,17 +121,38 @@
         appendObstacle(run, z + 6, otherLanes[0]);
         append(run, { z: middle, kind: "ticket", lane: safeLane, ticket, elevation: wagon.height });
         append(run, { z: middle, kind: "ticket", lane: otherLanes[1], ticket });
+        const deckLength = wagon.length - wagon.ascent - wagon.descent;
+        const deckPositions = [0.13, 0.26, 0.39, 0.67, 0.79, 0.91]
+          .map((fraction) => wagon.ascent + deckLength * fraction);
+        appendTrail(run, {
+          lane: safeLane, base: z, positions: deckPositions, elevation: wagon.height,
+          diamondIndex: diamondRow ? 4 : -1,
+        });
+        appendTrail(run, {
+          lane: otherLanes[1], base: z,
+          positions: [wagon.ascent + 2, wagon.ascent + 5, middle - z - 2.6, middle - z + 3.2, middle - z + 6.4],
+        });
         run.nextRow += wagon.length + 15 + random(run) * 10;
       } else if (pattern < 0.30) {
         append(run, { z, lane: safeLane, ...RAMP });
         appendObstacle(run, z + 3, otherLanes[0]);
         append(run, { z: z + 12, kind: "ticket", lane: safeLane, ticket, elevation: RAMP.height });
+        appendTrail(run, {
+          lane: safeLane, base: z, positions: [7.9, 10.0, 14.1, 16.2], elevation: RAMP.height,
+          diamondIndex: diamondRow ? 2 : -1,
+        });
+        appendTrail(run, { lane: otherLanes[1], base: z, positions: [5.0, 8.0, 11.5, 15.0] });
         run.nextRow += 32 + random(run) * 9;
       } else if (pattern < 0.45) {
         append(run, { z, lane: otherLanes[0], ...PLATFORM });
         appendObstacle(run, z, otherLanes[1]);
         append(run, { z: z + 5.5, kind: "ticket", lane: otherLanes[0], ticket, elevation: PLATFORM.height });
         append(run, { z: z + 10, kind: "ticket", lane: safeLane, ticket });
+        appendTrail(run, { lane: safeLane, base: z, positions: [2.0, 4.4, 7.0, 13.0] });
+        appendTrail(run, {
+          lane: otherLanes[0], base: z, positions: [2.8, 7.1], elevation: PLATFORM.height,
+          diamondIndex: diamondRow ? 1 : -1,
+        });
         run.nextRow += 23 + random(run) * 9;
       } else {
         const doubleRowChance = Math.min(0.61, 0.27 + z / 3200);
@@ -115,12 +160,19 @@
         for (let i = 0; i < obstacleCount; i += 1) appendObstacle(run, z, otherLanes[i]);
         append(run, { z: z + 5, kind: "ticket", lane: safeLane, ticket });
 
-        // At top speed the gap after this ticket still fits a full two-lane move.
+        appendTrail(run, {
+          lane: safeLane, base: z, positions: [1.4, 3.1, 7.3, 9.8, 12.3],
+          diamondIndex: diamondRow ? 3 : -1,
+        });
+
+        // At top speed this spacing leaves room for a two-lane move after the trail.
         run.nextRow += 22 + random(run) * 9;
       }
 
       run.nextStamp = (run.nextStamp + 1) % STAMP_TYPES.length;
+      run.generatedRows += 1;
     }
+    if (run.entities.length !== previousCount) run.entities.sort(byDistance);
   }
 
   function createRun(seed) {
@@ -147,6 +199,8 @@
       ended: false,
       score: 0,
       tickets: 0,
+      nuggets: 0,
+      diamonds: 0,
       stamps: [],
       cards: 0,
       event: null,
@@ -154,9 +208,12 @@
       nextId: 1,
       nextRow: 250,
       nextStamp: 2,
+      generatedRows: 0,
     };
 
     OPENING.forEach((entity) => append(run, entity));
+    OPENING_TREASURES.forEach((trail) => appendTrail(run, trail));
+    run.entities.sort(byDistance);
     appendRows(run);
     return run;
   }
@@ -189,7 +246,7 @@
     return true;
   }
 
-  function collect(run, ticket) {
+  function collectTicket(run, ticket) {
     run.tickets += 1;
     if (!run.stamps.includes(ticket)) run.stamps.push(ticket);
     if (run.stamps.length === STAMP_TYPES.length) {
@@ -199,6 +256,14 @@
     } else if (run.event !== "card") {
       run.event = "ticket";
     }
+  }
+
+  function collectTreasure(run, kind) {
+    if (kind === "nugget") run.nuggets += 1;
+    else run.diamonds += 1;
+
+    // A diamond outranks a nugget. The current ticket, card or hit feedback persists.
+    if (run.event === null || (kind === "diamond" && run.event === "nugget")) run.event = kind;
   }
 
   function hit(run) {
@@ -296,13 +361,19 @@
 
       switch (entity.kind) {
         case "ticket":
+        case "nugget":
+        case "diamond": {
+          const pickupHeight = entity.elevation ?? 0;
+          const ticket = entity.kind === "ticket";
           if (!entity.collected && laneDistance <= 0.40 &&
               entity.z >= oldDistance - 0.85 && entity.z <= run.distance + 0.85 &&
-              feet >= (entity.elevation ?? 0) - 0.30) {
+              feet >= pickupHeight - 0.30 && (ticket || feet <= pickupHeight + 0.96)) {
             entity.collected = true;
-            collect(run, entity.ticket);
+            if (ticket) collectTicket(run, entity.ticket);
+            else collectTreasure(run, entity.kind);
           }
           break;
+        }
         case "arch":
           if (laneDistance <= 0.44 && oldDistance <= entity.z + entity.length + 0.20 &&
               run.distance >= entity.z - 0.20 && (!run.ducking || feet + SLIDE_HEIGHT > entity.height)) hit(run);
@@ -367,7 +438,8 @@
     const substep = dt / substeps;
     for (let i = 0; i < substeps && !run.ended; i += 1) advance(run, substep);
 
-    run.score = Math.floor(run.distance) + run.tickets * 25 + run.cards * 150;
+    run.score = Math.floor(run.distance) + run.tickets * 25 + run.cards * 150
+      + run.nuggets * 5 + run.diamonds * 40;
     run.entities = run.entities.filter((entity) =>
       !entity.collected && entity.z + (entity.length ?? 0) >= run.distance - 8);
     appendRows(run);
