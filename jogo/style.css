@@ -72,6 +72,21 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   align-items: end;
   background: linear-gradient(180deg, transparent 25%, #15303914 41%, #163039a0 60%, #152c34f5 86%, #152c34 100%);
 }
+.app-version {
+  position: absolute;
+  inset-block-start: max(12px, calc(env(safe-area-inset-top) + 6px));
+  inset-inline-end: max(12px, calc(env(safe-area-inset-right) + 6px));
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--pane);
+  color: var(--cream);
+  font-size: .78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
 .intro-content {
   width: 100%;
   padding: 24px clamp(22px, 6vw, 38px) max(21px, env(safe-area-inset-bottom));
@@ -126,10 +141,12 @@ h1 em { font-weight: 500; }
 .primary-button svg { width: 20px; height: 20px; pointer-events: none; }
 .intro-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 9px;
 }
 .intro-actions .primary-button { flex: 1; min-width: 0; }
+#install-app { flex: 1 0 100%; }
 .install-button {
   min-height: 50px;
   border: 1px solid #a1cfbd92;

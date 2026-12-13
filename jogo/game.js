@@ -267,10 +267,7 @@
   function openingFrame(now) {
     frameId = 0;
     if (view !== "opening" || document.hidden) return;
-    if (motionPreference.matches) {
-      startRun();
-      return;
-    }
+
     const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
     openingElapsed = Math.min(openingDuration, openingElapsed + dt);
@@ -289,7 +286,7 @@
     landingAt = -Infinity;
     run = sim.createRun(Math.floor(Math.random() * 0x100000000));
     sound.activate();
-    if (withOpening && !motionPreference.matches) {
+    if (withOpening) {
       openingRun = { ...run };
       setView("opening");
       sound.start();
@@ -323,7 +320,8 @@
     }
   }
 
-  buttons.intro.addEventListener("click", () => start(true));
+  buttons.intro.addEventListener("click", () => start(!motionPreference.matches));
+  byId("watch-opening")?.addEventListener("click", () => start(true));
   buttons.opening.addEventListener("click", startRun);
   buttons.paused.addEventListener("click", resume);
   buttons.finished.addEventListener("click", () => start(false));
