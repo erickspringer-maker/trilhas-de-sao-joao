@@ -439,6 +439,30 @@ kbd {
   background: var(--panel);
   box-shadow: 0 16px 50px #071a24cf;
 }
+#paused { overflow-y: auto; touch-action: pan-y; }
+.mixer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4ch;
+  align-items: center;
+  column-gap: 12px;
+  border-block: 1px solid var(--edge);
+  margin-bottom: 19px;
+  padding-block: 5px;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.mixer label, .mixer input { cursor: pointer; }
+.mixer input {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--gold);
+  touch-action: none;
+}
+.mixer input:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+.mixer span { text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
+#enable-audio { grid-column: 1 / -1; color: var(--jade); margin-top: 0; }
 .dialog .eyebrow { margin-bottom: 8px; }
 .dialog h2 { margin-bottom: 18px; font: 500 clamp(1.7rem, 7vw, 2.3rem)/1.05 var(--serif); }
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 13px 0 15px; margin: 0 0 14px; border-block: 1px solid var(--edge); }

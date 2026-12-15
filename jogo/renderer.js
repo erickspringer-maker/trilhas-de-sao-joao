@@ -1264,48 +1264,37 @@
       ctx.restore();
     }
 
-    // The wolf reaches the aisle a little later than Lia. Blend on its own path.
-    function aisleWeight(run, lag, x) {
-      const at = run.distance - lag;
-      for (const item of run.entities) {
-        if (item.kind !== "wagonInside" || Math.abs(item.lane - x) >= 0.85) continue;
-        const entrance = item.z + item.ascent;
-        const exit = item.z + item.length - item.descent;
-        if (at < entrance - 5 || at > exit + 6) continue;
-        return smoothStep((at - entrance + 5) / 6) * smoothStep((exit + 6 - at) / 6)
-          * smoothStep((0.85 - Math.abs(x - item.lane)) / 0.5);
-      }
-      return 0;
-    }
-
     function wolf(run, catchProgress, reducedMotion) {
       const catching = catchProgress !== null;
       const settle = catching ? smoothStep(catchProgress / 0.77) : 0;
       const lag = Number.isFinite(run.wolfLag) ? run.wolfLag : 1.7;
-      const nearLimit = height * 0.869 - cameraTravel * 1.26;
-      const screenLimit = Math.min(1.79, 8.6 * (1 - (foot - horizon) / (nearLimit - horizon)));
-      const distanceBehind = Math.max(0.54, Math.min(lag, screenLimit));
+      const nearLimit = height * 0.906 - cameraTravel * 1.26;
+      const screenLimit = 8.6 * (1 - (foot - horizon) / (nearLimit - horizon));
+      // Keep the same visible gap between the runners on an elevated deck.
+      // Perspective would otherwise hide the animal behind Lia's legs.
+      const base = Math.max(0.54, Math.min(lag, screenLimit));
+      const rise = (run.wolfElevation ?? 0) * meter;
+      const distanceBehind = base * (foot - horizon) / (foot - horizon - rise * (1 - base / 8.6));
       const depth = -distanceBehind * (1 - settle) - 0.05 * settle;
       const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
       const inside = run.wagonMode === "inside";
-      const trailX = naturalX + 0.37 + openingClose * 0.13 - 0.23 * aisleWeight(run, lag, naturalX);
       const flank = run.playerX < -0.6 ? 1 : -1;
       const sideByLia = run.playerX + flank * (inside ? 0.24 : 0.34);
-      const lateral = trailX + (sideByLia - trailX) * settle;
+      const lateral = naturalX + (sideByLia - naturalX) * settle;
       const naturalElevation = run.wolfElevation ?? 0;
       const elevation = naturalElevation + ((run.elevation ?? 0) - naturalElevation) * settle;
       const [worldX, y, factor] = project(lateral, depth, elevation);
       const stride = (run.wolfStride ?? run.distance * 1.54) + (catching ? Math.min(catchProgress, 0.77) * 13.5 : 0);
-      const size = Math.min(width * 0.286, height * 0.137) * (0.97 + (factor - 1) * 0.49 + openingClose * 0.23);
-      const margin = size * 0.44;
+      const size = Math.min(width * 0.268, height * 0.117) * (0.98 + (factor - 1) * 0.29);
+      const margin = size * 0.22;
       const x = Math.max(margin, Math.min(width - margin, worldX));
-      const stepBob = Math.abs(Math.sin(stride)) * 1.55 * (1 - settle);
-      ellipse(x, y + 1, size * 0.29, size * 0.089, "#21212b8a");
+      ellipse(x, y + 1, size * 0.18, size * 0.058, "#21212b8a");
       if (elevation < 0.15 && (!run.ended || settle < 0.91)) motionDust(x, y, size * 0.4, stride, true);
       ctx.save();
-      ctx.translate(x, y - stepBob);
-      if (catching && flank > 0 && catchProgress > 0.45) ctx.scale(-1, 1);
-      const lean = (run.playerX - naturalX) * 0.085 * (1 - settle);
+      ctx.translate(x, y);
+      const turn = Math.atan2(1.65 * (run.wolfVelocity || 0), run.speed);
+      const approach = catching ? (sideByLia - naturalX) * Math.sin(Math.PI * settle) * 0.43 : 0;
+      const lean = (turn * 0.74 * (1 - settle) + approach) * (reducedMotion ? 0.35 : 1);
       if (!animation.pursuer(size, stride, lean, reducedMotion)) fallbackGuara(size, stride);
       ctx.restore();
     }

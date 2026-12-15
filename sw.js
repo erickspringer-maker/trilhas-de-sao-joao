@@ -4,7 +4,7 @@ const scope = new URL(self.registration.scope);
 const launch = new URL('jogo/', scope);
 const entry = new URL('jogo/index.html', scope);
 const cachePrefix = 'trilhas-de-sao-joao:' + scope.pathname + ':';
-const version = '0.8.0';
+const version = '0.9.0';
 const cacheName = cachePrefix + 'v' + version;
 const files = [
   'jogo/index.html',
@@ -24,7 +24,8 @@ const files = [
   'jogo/visual/vagoes-materiais.webp',
   'jogo/visual/lia-ciclo.webp',
   'jogo/visual/lia-movimentos.webp',
-  'jogo/visual/guara-galope.webp',
+  'jogo/visual/guara-reto.webp',
+  'jogo/music.js',
   'jogo/audio.js',
   'jogo/game.js',
   'jogo/install.js',

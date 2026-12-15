@@ -23,6 +23,11 @@
   const cardBonus = byId("card-bonus");
   const soundButton = byId("sound-button");
   const soundIcon = byId("sound-icon");
+  const levels = ["music", "effects"].map(channel => ({
+    range: byId(channel + "-level"),
+    label: byId(channel + "-value"),
+    key: "trilhas-de-sao-joao." + channel + "-level",
+  }));
   const notice = byId("notice");
   const hintAnnouncement = byId("hint-announcement");
   const announcement = byId("announcement");
@@ -80,8 +85,17 @@
     }
   }
 
+  function applyLevels() {
+    for (const { range, label } of levels) {
+      label.textContent = range.value + "%";
+      range.setAttribute("aria-valuetext", label.textContent);
+    }
+    sound.setLevels(levels[0].range.valueAsNumber / 100, levels[1].range.valueAsNumber / 100);
+  }
+
   function refreshSoundButton() {
     sound.setMuted(muted);
+    byId("enable-audio").hidden = !muted;
     soundButton.setAttribute("aria-pressed", String(!muted));
     soundButton.title = muted ? "Ativar som (M)" : "Silenciar som (M)";
     soundIcon.setAttribute("href", muted ? "#ic-muted" : "#ic-sound");
@@ -91,7 +105,7 @@
     muted = !muted;
     saveSetting(mutedKey, muted);
     refreshSoundButton();
-    if (!muted && view === "running") sound.activate();
+    if (!muted && (view === "running" || view === "opening")) sound.activate();
   }
 
   function setView(nextView) {
@@ -253,7 +267,7 @@
     worldSeconds += dt;
     sim.step(run, dt);
     if (run.footContact === "landing") landingAt = now;
-    sound.update(run, dt);
+    sound.update(run, dt, motionPreference.matches);
     if (run.triggeredAction) sound.play(run.triggeredAction);
     if (run.effect) sound.play(run.effect);
 
@@ -303,8 +317,9 @@
     const distance = -38 * (1 - progress);
     openingRun.distance = distance;
     openingRun.playerX = -0.26 * step + Math.sin(progress * Math.PI * 3) * 0.035;
-    openingRun.wolfX = run.wolfX - 0.20 * step;
-    openingRun.wolfLag = run.wolfLag + 0.22 * (1 - progress) - 0.78 * step;
+    openingRun.wolfX = -0.24 * step;
+    openingRun.wolfVelocity = -0.24 * Math.PI / openingDuration * Math.cos(progress * Math.PI);
+    openingRun.wolfLag = run.wolfLag + 0.22 * (1 - progress);
     renderer.draw(openingRun, {
       introProgress: progress,
       seconds: worldSeconds,
@@ -323,7 +338,7 @@
     openingRun.footContact = null;
     sim.advanceGait(openingRun, dt);
     paintOpening();
-    sound.update(openingRun, dt);
+    sound.update(openingRun, dt, motionPreference.matches);
     if (openingElapsed === openingDuration) startRun();
     else frameId = requestAnimationFrame(openingFrame);
   }
@@ -381,6 +396,19 @@
   byId("pause-menu").addEventListener("click", () => setView("intro"));
   byId("finish-menu").addEventListener("click", () => setView("intro"));
   byId("pause-button").addEventListener("click", togglePause);
+  for (const { range, key } of levels) {
+    const value = readSetting(key);
+    if (value !== null && /^\d{1,3}$/.test(value) && Number(value) <= 100) range.value = value;
+    range.addEventListener("input", () => {
+      applyLevels();
+      saveSetting(key, range.value);
+    });
+  }
+  applyLevels();
+  byId("enable-audio").addEventListener("click", () => {
+    if (muted) toggleSound();
+    buttons.paused.focus({ preventScroll: true });
+  });
   soundButton.addEventListener("click", toggleSound);
   refreshSoundButton();
 

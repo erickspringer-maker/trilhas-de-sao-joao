@@ -6,13 +6,14 @@
   const cycle = [[328, 589], [934, 582], [326, 1220], [932, 1197]];
   const actions = [[170, 821], [471, 758], [782, 819], [1088, 817],
     [167, 1227], [468, 1220], [791, 1208], [1095, 1227]];
-  const gallop = [[250, 463], [748, 452], [1282, 386], [269, 942], [775, 962], [1280, 1004]];
-  const flight = [0, 9, 72, 44, 7, 0];
+  // Rear view. Register the spine and ears, keeping the paws free to gather.
+  const gallop = [[264, 469], [768, 469], [1270, 469], [265, 985], [768, 985], [1270, 985]];
+  const flight = [4, 30, 25, -1, -23, 0];
 
   function create(ctx, load) {
     const runner = load("visual/lia-ciclo.webp");
     const moves = load("visual/lia-movimentos.webp");
-    const wolf = load("visual/guara-galope.webp");
+    const wolf = load("visual/guara-reto.webp");
 
     function draw(image, cols, cellWidth, cellHeight, index, origin, scale, lift, lean, flip) {
       if (!image?.naturalWidth) return false;
@@ -56,7 +57,7 @@
       const t = stride / (Math.PI * 2);
       const frame = Math.floor((t - Math.floor(t)) * 6);
       return draw(wolf, 3, 512, 512, frame, gallop[frame], size / 464,
-        flight[frame] * (reduced ? 0.68 : 1), lean, false);
+        flight[frame] * (reduced ? 0.55 : 1), lean, false);
     }
     return { player, pursuer };
   }

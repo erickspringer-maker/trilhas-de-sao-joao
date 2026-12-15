@@ -2,11 +2,11 @@
   "use strict";
 
   const SILENCE = 0.0001;
-  const MASTER_LEVEL = 1.34;
-  const WORLD_LEVEL = 0.86;
+  const MASTER_LEVEL = 1.16;
+  const WORLD_LEVEL = 0.83;
   const SCORE_MOTIF = [392, 494, 587, 659, 784];
-  const TRAIL_MELODY = [[0, 294], [0.40, 370], [0.76, 440], [1.22, 494],
-    [1.54, 440], [2.00, 370], [2.38, 330], [2.84, 294]];
+  const GOLD = [587.33, 739.99, 880, 987.77, 1174.66, 987.77, 880, 739.99];
+  const clamp = v => Math.max(0, Math.min(1, v));
 
   function createAudio() {
     let context;
@@ -16,6 +16,11 @@
     let trainPanner;
     let effects;
     let music;
+    let score;
+    let instruments;
+    let environment;
+    let musicLevel = 0.65;
+    let effectsLevel = 0.85;
     let noiseBuffer;
     let wheelFilter;
     let wheelLevel;
@@ -27,8 +32,12 @@
     let nextSteam = 0;
     let nextRail = 2.5;
     let lastContactDistance = null;
-    let nextWhistle = 8;
-    let nextMelody = 58;
+    let previousGap = null;
+    let nextWhistle = 0;
+    let nextWildlife = 0;
+    let nextGold = 0;
+    let chain = 0;
+    let noisePosition = 0;
     let rebaseDistance = false;
     const voices = new Map();
 
@@ -68,13 +77,18 @@
       context = new AudioContext();
       master = makeGain(0);
       master.connect(context.destination);
+      environment = makeGain(effectsLevel);
+      environment.connect(master);
       world = makeGain(0);
-      world.connect(master);
-      effects = makeGain(0.93);
-      effects.connect(master);
-      music = makeGain(0.63);
-      music.connect(world);
-      train = makeGain(1);
+      world.connect(environment);
+      effects = makeGain(1);
+      effects.connect(environment);
+      music = makeGain(musicLevel);
+      music.connect(master);
+      instruments = makeGain(1);
+      instruments.connect(music);
+      score = globalThis.TrilhasMusic.create(context, stringNote);
+      train = makeGain(0);
       if (context.createStereoPanner) {
         trainPanner = context.createStereoPanner();
         trainPanner.pan.value = 0.58;
@@ -88,10 +102,10 @@
       bed.buffer = noiseBuffer;
       bed.loop = true;
       wheelFilter = makeFilter("lowpass", 410, 1.05);
-      wheelLevel = makeGain(0.12);
+      wheelLevel = makeGain(0);
       bed.connect(wheelFilter).connect(wheelLevel).connect(train);
       const windFilter = makeFilter("bandpass", 465, 0.59);
-      windLevel = makeGain(0.064);
+      windLevel = makeGain(0.018);
       bed.connect(windFilter).connect(windLevel).connect(world);
       bed.start();
     }
@@ -157,7 +171,7 @@
       return gain;
     }
 
-    function submitVoice(source, nodes, bus, when, duration) {
+    function submitVoice(source, nodes, bus, when, duration, offset = 0) {
       let tail = source;
       for (const node of nodes) tail = tail.connect(node);
       tail.connect(bus);
@@ -168,7 +182,7 @@
         for (const node of nodes) node.disconnect();
         voices.delete(source);
       };
-      source.start(when);
+      source.start(when, offset);
       source.stop(end);
     }
 
@@ -202,7 +216,8 @@
         filter.frequency.setValueAtTime(frequency, when);
         filter.frequency.exponentialRampToValueAtTime(endFrequency, when + duration);
       }
-      submitVoice(source, [filter, envelope(level, when, duration, attack)], bus, when, duration);
+      noisePosition = (noisePosition + 0.1371) % 0.97;
+      submitVoice(source, [filter, envelope(level, when, duration, attack)], bus, when, duration, noisePosition);
     }
 
     function chuff(when, pace, distance) {
@@ -243,12 +258,24 @@
       });
     }
 
-    function footstep(when, landing = false) {
+    function footstep(when, run) {
+      const landing = run.footContact === "landing";
+      const timber = run.wagonMode === "inside" || (run.supportId && run.wagonMode !== "roof");
+      const roof = run.wagonMode === "roof";
+      const side = run.stride < Math.PI ? 0.96 : 1.04;
+      const volume = landing ? 1.7 : run.ducking ? 0.42 : 1;
+      // Heel, then the shorter scrape of the sole. The roof rings, wood resonates lower.
       breath(effects, when, {
-        frequency: landing ? 415 : 580, endFrequency: 385, duration: landing ? 0.11 : 0.07,
-        level: landing ? 0.29 : 0.17, attack: 0.006,
+        frequency: (timber ? 475 : roof ? 1160 : 835) * side, endFrequency: 390,
+        duration: landing ? 0.123 : 0.075, level: 0.21 * volume, attack: 0.004,
       });
-      if (landing) tone(effects, when, { pitch: 120, endPitch: 83, duration: 0.072, level: 0.047 });
+      tone(effects, when, { pitch: (timber ? 235 : roof ? 356 : 156) * side,
+        endPitch: timber ? 170 : roof ? 330 : 96, duration: roof ? 0.132 : 0.086,
+        level: (landing ? 0.083 : 0.044) * side, attack: 0.003 });
+      if (!timber) breath(effects, when + 0.026, {
+        frequency: roof ? 2400 : 1730, endFrequency: 840,
+        duration: 0.049, level: 0.086 * volume, attack: 0.004,
+      });
     }
 
     function pluck(bus, when, pitch, level, duration = 0.33) {
@@ -256,11 +283,34 @@
       tone(bus, when + 0.014, { pitch: pitch * 2.008, duration: duration * 0.60, level: level * 0.24 });
     }
 
-    function trailMelody(when) {
-      for (const [offset, pitch] of TRAIL_MELODY) pluck(music, when + offset, pitch, 0.053, 0.45);
-      pluck(music, when, 147, 0.044, 0.88);
-      pluck(music, when + 1.22, 165, 0.041, 0.85);
-      pluck(music, when + 2.84, 147, 0.047, 0.99);
+    function stringNote(buffer, rate, when, level, duration) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      const amp = makeGain(0);
+      amp.gain.setValueAtTime(0, when);
+      amp.gain.linearRampToValueAtTime(level, when + 0.004);
+      amp.gain.setValueAtTime(level, when + duration * 0.52);
+      amp.gain.exponentialRampToValueAtTime(SILENCE, when + duration);
+      submitVoice(source, [amp], instruments, when, duration);
+    }
+
+    function wildlife(when, night, distance) {
+      if (night > 0.6) {
+        for (let i = 0; i < 4; i++) {
+          tone(world, when + i * 0.068, { pitch: 3190, endPitch: 3040, duration: 0.061,
+            attack: 0.013, level: 0.005 * night });
+        }
+      } else {
+        const pitch = 1690 + 130 * Math.sin(distance);
+        tone(world, when, { pitch, endPitch: pitch * 1.56, duration: 0.18, level: 0.015, attack: 0.052 });
+        tone(world, when + 0.157, { pitch: pitch * 1.37, endPitch: pitch, duration: 0.123, level: 0.012, attack: 0.03 });
+      }
+    }
+
+    function highlight(when, duration) {
+      fade(instruments.gain, 0.38, when, 0.016);
+      instruments.gain.setTargetAtTime(1, when + duration, 0.105);
     }
 
     const cues = {
@@ -280,7 +330,12 @@
         breath(effects, when, { frequency: 1240, endFrequency: 420, duration: 0.23, level: 0.14, q: 0.71 });
       },
       nugget(when) {
-        tone(effects, when, { pitch: 675, endPitch: 923, duration: 0.085, level: 0.035 });
+        if (when < nextGold) return;
+        if (when > nextGold + 0.55) chain = 0;
+        const pitch = GOLD[chain++ % GOLD.length];
+        nextGold = when + 0.088;
+        tone(effects, when, { pitch, duration: 0.17, level: 0.068, attack: 0.004 });
+        tone(effects, when, { pitch: pitch * 2.01, duration: 0.10, level: 0.023, attack: 0.002 });
       },
       diamond(when) {
         pluck(effects, when, 1095, 0.088, 0.24);
@@ -293,10 +348,6 @@
       card(when) {
         SCORE_MOTIF.forEach((pitch, i) => pluck(effects, when + i * 0.071, pitch, 0.118, 0.32));
         pluck(effects, when + 0.243, 294, 0.047, 0.40);
-      },
-      district(when) {
-        pluck(effects, when, 349, 0.076, 0.23);
-        pluck(effects, when + 0.145, 523, 0.069, 0.38);
       },
       hit(when) {
         breath(effects, when, { frequency: 385, endFrequency: 170, duration: 0.20, level: 0.43, attack: 0.012 });
@@ -318,66 +369,87 @@
         finishVoices(0.043);
         sleepAfter(0.39);
       }
-      cues[name](when);
+      if (name === "shield" || name === "smash" || name === "card" || name === "diamond") {
+        highlight(when, name === "card" ? 0.44 : 0.25);
+      }
+      if (effectsLevel > 0) cues[name](when);
     }
 
-    function update(run) {
+    function update(run, dt, reducedMotion = false) {
       if (!audible() || run.ended) return;
-
       const when = context.currentTime + 0.012;
       const distance = run.distance;
-      const pace = Math.max(0, Math.min(1, (run.speed - 13) / 14));
+      const pace = clamp((run.speed - 13) / 14);
+      const { night } = globalThis.TrilhasDaylight.phase(distance);
+      const district = globalThis.TrilhasSim.districtAt(Math.max(0, distance));
       if (rebaseDistance) {
         nextSteam = distance + 0.7;
         nextRail = distance + 3.4;
-        nextWhistle = Math.max(nextWhistle, distance + 8);
-        nextMelody = Math.max(nextMelody, distance + 24);
-        nextMix = 0;
+        previousGap = null;
+        nextWildlife = when + 2.5;
+        nextMix = nextGold = chain = 0;
+        score.reset(false);
+        fade(instruments.gain, 1, when, 0.02);
         rebaseDistance = false;
       }
+      if (musicLevel > 0) score.update(when, pace, district, night);
+      if (effectsLevel <= 0) return;
 
+      // This is the same front-to-runner distance as the drawing. The tender and
+      // the coach keep sounding briefly after the engine has passed the camera.
+      const gap = globalThis.TrilhasTrain.position(distance, reducedMotion).separation;
+      const proximity = clamp((51 - gap) / 46) * clamp((gap + 23) / 18);
       if (when >= nextMix) {
-        const openAir = 0.5 + 0.5 * Math.sin(distance * 0.026);
-        fade(wheelFilter.frequency, 350 + 345 * pace, when, 0.14);
-        fade(wheelLevel.gain, 0.095 + 0.090 * pace, when, 0.12);
-        fade(windLevel.gain, 0.052 + 0.037 * openAir + 0.025 * pace, when, 0.18);
-        if (trainPanner) fade(trainPanner.pan, 0.55 + 0.13 * Math.sin(distance * 0.039), when, 0.19);
-        nextMix = when + 0.095;
+        fade(train.gain, proximity * proximity, when, 0.065);
+        fade(wheelFilter.frequency, 310 + 270 * pace, when, 0.12);
+        fade(wheelLevel.gain, 0.088 + 0.052 * pace, when, 0.11);
+        fade(windLevel.gain, (0.029 + 0.021 * pace) * (run.wagonMode === "inside" ? 0.22 : 1), when, 0.16);
+        if (trainPanner) fade(trainPanner.pan, 0.24 + 0.48 * proximity, when, 0.11);
+        nextMix = when + 0.062;
       }
-      if (distance >= nextSteam) {
+      if (proximity > 0.1 && distance >= nextSteam) {
         chuff(when, pace, distance);
-        nextSteam = distance + 6.3 + 0.42 * Math.sin(distance * 0.57);
+        nextSteam = distance + 5.4 + 0.35 * Math.sin(distance * 0.57);
       }
-      if (distance >= nextRail) {
+      if (proximity > 0.1 && distance >= nextRail) {
         railJoint(when, pace);
-        nextRail = distance + 9.7 + 0.63 * Math.sin(distance * 0.29);
+        nextRail = distance + 8.5 + 0.65 * Math.sin(distance * 0.29);
       }
-      if (distance >= nextWhistle) {
+      if (previousGap !== null && previousGap > 16 && gap <= 16 && when >= nextWhistle) {
         whistle(when, distance);
-        nextWhistle = distance + 164 + 31 * Math.sin(distance * 0.018);
+        nextWhistle = when + 10;
       }
-      if (distance >= nextMelody) {
-        trailMelody(when);
-        nextMelody = distance + 203;
+      previousGap = gap;
+      if (when >= nextWildlife && proximity < 0.36 && !run.wagonMode) {
+        wildlife(when, night, distance);
+        nextWildlife = when + (night > 0.6 ? 3.5 : 7.7) + Math.sin(distance * 0.02);
       }
-      // Contacts are emitted at the same half-cycle boundaries used to draw Lia.
       if (run.footContact && distance !== lastContactDistance) {
-        footstep(when, run.footContact === "landing");
+        footstep(when, run);
         lastContactDistance = distance;
       }
     }
 
     function start() {
       playing = true;
-      nextMix = 0;
-      nextSteam = 0;
-      nextRail = 2.5;
-      lastContactDistance = null;
-      nextWhistle = 8;
-      nextMelody = 58;
+      nextMix = nextSteam = nextRail = nextGold = chain = nextWhistle = 0;
+      previousGap = lastContactDistance = null;
+      nextWildlife = (context?.currentTime ?? 0) + 3;
       rebaseDistance = false;
-      if (context) finishVoices(0.035);
+      if (context) {
+        finishVoices(0.035);
+        score.reset(true);
+        fade(instruments.gain, 1, context.currentTime, 0.016);
+      }
       wake();
+    }
+
+    function setLevels(melody, sounds) {
+      musicLevel = clamp(melody);
+      effectsLevel = clamp(sounds);
+      if (!context) return;
+      fade(music.gain, musicLevel, context.currentTime, 0.012);
+      fade(environment.gain, effectsLevel, context.currentTime, 0.012);
     }
 
     function pause() {
@@ -409,7 +481,7 @@
       }
     }
 
-    return { activate, setMuted, start, pause, resume, update, play };
+    return { activate, setMuted, setLevels, start, pause, resume, update, play };
   }
 
   globalThis.TrilhasAudio = Object.freeze({ createAudio });

@@ -23,6 +23,7 @@
   <script defer src="daylight.js"></script>
   <script defer src="relics.js"></script>
   <script defer src="renderer.js"></script>
+  <script defer src="music.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
   <script defer src="install.js"></script>
@@ -115,7 +116,7 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.8.0</p>
+        <p class="app-version" id="app-version">Versão 0.9.0</p>
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
@@ -139,6 +140,15 @@
       <section class="panel curtain" id="paused" aria-labelledby="pause-title" hidden>
         <div class="dialog">
           <h2 id="pause-title">Em pausa</h2>
+          <div class="mixer">
+            <label for="music-level">Música</label>
+            <input id="music-level" type="range" min="0" max="100" step="5" value="65">
+            <span id="music-value" aria-hidden="true">65%</span>
+            <label for="effects-level">Efeitos</label>
+            <input id="effects-level" type="range" min="0" max="100" step="5" value="85">
+            <span id="effects-value" aria-hidden="true">85%</span>
+            <button type="button" class="text-button" id="enable-audio" hidden>Som desligado · Ativar som</button>
+          </div>
           <button type="button" class="primary-button" id="resume">Continuar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
           <button type="button" class="text-button" id="pause-menu">Voltar ao início</button>
         </div>

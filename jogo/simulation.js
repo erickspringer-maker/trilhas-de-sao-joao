@@ -247,7 +247,8 @@
       supportId: GROUND.id,
       wagonId: null,
       wagonMode: null,
-      wolfX: -0.13,
+      wolfX: 0,
+      wolfVelocity: 0,
       wolfLag: 1.93,
       wolfStride: 0,
       wolfElevation: 0,
@@ -547,9 +548,19 @@
   }
 
   function updateWolf(run, dt) {
-    const targetX = Math.max(-1.07, Math.min(1.07, run.playerX - 0.13));
+    // A critically damped pursuit keeps the animal aligned even after a quick reversal.
+    // Integrate both position and velocity so a turn points along the actual path.
+    const rate = 11;
+    const offset = run.wolfX - run.playerX;
+    const drift = run.wolfVelocity + rate * offset;
+    const decay = Math.exp(-rate * dt);
+    run.wolfX = run.playerX + (offset + drift * dt) * decay;
+    run.wolfVelocity = (run.wolfVelocity - rate * drift * dt) * decay;
+    if (Math.abs(run.wolfX - run.playerX) < 0.0001 && Math.abs(run.wolfVelocity) < 0.001) {
+      run.wolfX = run.playerX;
+      run.wolfVelocity = 0;
+    }
     const lag = 1.88 + 0.19 * Math.sin(run.distance * 0.057) + 0.095 * (run.speed - 13) / (MAX_SPEED - 13);
-    run.wolfX += (targetX - run.wolfX) * Math.min(dt * 5.1, 1);
     run.wolfLag += (lag - run.wolfLag) * Math.min(dt * 4.0, 1);
     const surface = surfaceAt(run.entities, run.distance - run.wolfLag, run.wolfX);
     // A short settling motion also softens the change when the wolf leaves a wagon edge.
