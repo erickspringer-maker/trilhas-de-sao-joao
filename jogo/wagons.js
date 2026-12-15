@@ -187,7 +187,7 @@
       }
     }
 
-    function ramp(lane, from, to, base, crown, descending) {
+    function ramp(lane, from, to, base, crown, descending, aisle = false) {
       if (to <= NEAR || to <= from) return;
       const slope = (depth) => mix(base, crown, (depth - from) / (to - from));
       for (const side of [-WALKWAY, WALKWAY]) {
@@ -202,7 +202,13 @@
         beam(lane, depth, -WALKWAY + 0.012, WALKWAY - 0.012, slope(depth) + 0.043, "#37261d8c", 1.1);
         beam(lane, depth + 0.08, -WALKWAY + 0.014, WALKWAY - 0.014, slope(depth + 0.08) + 0.051, "#ffe4a679", 0.7);
       }
-      for (const fraction of [0.29, 0.62]) {
+      if (aisle) {
+        // Warm paired lamps mark the open doorway, arrows are reserved for the roof.
+        for (const side of [-0.34, 0.34]) {
+          rail(lane, from, to, side, base + 0.045, crown + 0.045, "#ffce70", 2);
+          lamp(lane, side, to, crown + 0.28);
+        }
+      } else for (const fraction of [0.29, 0.62]) {
         const depth = mix(from, to, fraction);
         chevron(lane, depth, slope(depth + 0.13) + 0.064, descending ? "#ffdd9bde" : "#b8eed1f2");
       }
@@ -417,7 +423,7 @@
 
     function draw(item, run) {
       const { lane, from, to, first, last } = parts(item, run);
-      if (!(to > NEAR && last > first)) return;
+      if (!(to > NEAR && last > first)) return 0;
       if (ctx.canvas && typeof ctx.getTransform === "function") {
         const { a, d } = ctx.getTransform();
         viewWidth = ctx.canvas.width / Math.abs(a || 1);
@@ -445,7 +451,9 @@
         exterior(lane, start, end, floor, summit, 1 - reveal, inside);
         if (index) connection(lane, start - 0.73, start + 0.025, item.height, inside);
       }
-      ramp(lane, from, first, 0, item.height, false);
+      ramp(lane, from, first, 0, item.height, false, inside);
+      // Expose interior pickups only once the carriage roof is cut away.
+      return inside ? clamp((reveal - 0.65) / 0.35, 0, 1) : 1;
     }
 
     function drawOverlay(item, run) {

@@ -276,6 +276,7 @@ kbd {
 }
 .score strong { display: block; color: var(--gold); font-size: 1.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .travel .metric-label { margin-bottom: 4px; }
+.travel .card-bonus { color: var(--gold); letter-spacing: .04em; }
 .stamp-row { display: flex; gap: 4px; }
 .stamp {
   display: inline-grid;
@@ -296,6 +297,7 @@ kbd {
   top: calc(max(13px, env(safe-area-inset-top)) + 112px);
   left: 50%;
   z-index: 2;
+  width: max-content;
   max-width: 86%;
   padding: 7px 12px;
   border: 1px solid #b9d6b78f;
@@ -307,6 +309,12 @@ kbd {
   text-align: center;
   transform: translateX(-50%);
   pointer-events: none;
+}
+.notice[data-phase="act"] {
+  color: var(--night);
+  background: var(--gold);
+  border-color: var(--cream);
+  font-weight: 850;
 }
 
 .touch-controls {

@@ -17,6 +17,7 @@
   <script defer src="wagons.js"></script>
   <script defer src="skylife.js"></script>
   <script defer src="sceneryfx.js"></script>
+  <script defer src="obstacles.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="game.js"></script>
@@ -77,6 +78,7 @@
           </div>
           <div class="travel">
             <span class="metric-label" id="ticket-progress">Bilhetes</span>
+            <span class="metric-label card-bonus" id="card-bonus" hidden>Cartão +150</span>
             <div class="stamp-row" aria-hidden="true">
               <span class="stamp" data-ticket="station"><svg><use href="#ic-train"/></svg></span>
               <span class="stamp" data-ticket="town"><svg><use href="#ic-town"/></svg></span>
@@ -85,7 +87,8 @@
           </div>
         </div>
       </div>
-      <div class="notice" id="notice" hidden></div>
+      <div class="notice" id="notice" aria-hidden="true" hidden></div>
+      <p class="visually-hidden" id="hint-announcement" aria-live="assertive" aria-atomic="true"></p>
       <p class="visually-hidden" id="announcement" role="status"></p>
 
       <div class="touch-controls" id="controls" hidden>
@@ -104,7 +107,7 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.6.1</p>
+        <p class="app-version" id="app-version">Versão 0.6.2</p>
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>

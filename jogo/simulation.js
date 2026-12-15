@@ -183,6 +183,7 @@
       playerX: 0,
       jumpHeight: 0,
       jumpTime: null,
+      airAction: null,
       verticalSpeed: 0,
       elevation: 0,
       supportId: GROUND.id,
@@ -235,6 +236,7 @@
     if (run.ended || run.wagonMode === "inside" || run.jumpTime !== null) return false;
     stopDucking(run);
     run.jumpTime = 0;
+    run.airAction = "jump";
     run.verticalSpeed = JUMP_SPEED;
     return true;
   }
@@ -309,6 +311,7 @@
     run.supportId = surface.id;
     run.jumpHeight = 0;
     run.jumpTime = null;
+    run.airAction = null;
     run.verticalSpeed = 0;
   }
 
@@ -329,6 +332,7 @@
       // Leaving a raised edge gives the runner a natural fall from that height.
       stopDucking(run);
       run.jumpTime = 0;
+      run.airAction = "fall";
       run.verticalSpeed = 0;
     }
 

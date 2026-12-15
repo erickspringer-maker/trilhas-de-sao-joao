@@ -16,9 +16,11 @@
   const diamondCount = byId("diamond-count");
   const district = byId("district");
   const ticketProgress = byId("ticket-progress");
+  const cardBonus = byId("card-bonus");
   const soundButton = byId("sound-button");
   const soundIcon = byId("sound-icon");
   const notice = byId("notice");
+  const hintAnnouncement = byId("hint-announcement");
   const announcement = byId("announcement");
   const stamps = stage.querySelectorAll(".stamp[data-ticket]");
   const numbers = new Intl.NumberFormat("pt-BR");
@@ -39,19 +41,24 @@
   let worldSeconds = 0;
   let openingElapsed = 0;
   let openingRun;
-  let noticeUntil = 0;
+  let bonusUntil = 0;
   let gesture = null;
   let catchStarted = 0;
   let landingAt = -Infinity;
+  // Seconds to the obstacle. Preview first, then prompt within the action window.
   const obstacleHints = {
-    arch: "Abaixe para passar sob o arco.",
-    gap: "Pule a vala ou mude de faixa.",
-    ramp: "Entre na faixa da rampa para subir.",
-    platform: "Pule sobre a plataforma para subir.",
-    wagonRoof: "Suba pela rampa e corra sobre os vagões.",
-    wagonInside: "Suba pela rampa baixa e atravesse o vagão por dentro.",
+    crate: { preview: "Caixa à frente", action: "Pule a caixa", start: 0.46, end: 0.16 },
+    barrier: { preview: "Barreira à frente", action: "Mude de faixa", start: 0.85, end: 0.16 },
+    arch: { preview: "Arco baixo à frente", action: "Abaixe para passar", start: 0.54, end: 0.04 },
+    gap: { preview: "Vala à frente", action: "Pule a vala", start: 0.35, end: 0.04 },
+    platform: { preview: "Plataforma à frente", action: "Pule sobre a plataforma", start: 0.47, end: 0.14 },
   };
-  const seenHints = new Set();
+  const routeHints = {
+    ramp: "Siga em frente para subir a rampa",
+    wagonRoof: "A rampa leva ao teto dos vagões",
+    wagonInside: "A rampa leva ao corredor do vagão",
+  };
+  const shownRoutes = new Map();
 
   function readSetting(key) {
     try {
@@ -95,8 +102,7 @@
     if (!running) {
       sound.pause();
       gesture = null;
-      notice.hidden = true;
-      noticeUntil = 0;
+      showNotice("");
       if (frameId) cancelAnimationFrame(frameId);
       frameId = 0;
     }
@@ -119,29 +125,53 @@
 
     const progress = "Bilhetes " + run.stamps.length + "/3";
     if (ticketProgress.textContent !== progress) ticketProgress.textContent = progress;
+    if (run.event === "card") {
+      bonusUntil = worldSeconds + 1.7;
+      announcement.textContent = "Cartão completo. Mais 150 pontos.";
+    }
+    const bonusActive = worldSeconds < bonusUntil;
+    if (ticketProgress.hidden !== bonusActive) {
+      ticketProgress.hidden = bonusActive;
+      cardBonus.hidden = !bonusActive;
+    }
     for (const stamp of stamps) {
       stamp.classList.toggle("collected", run.stamps.includes(stamp.dataset.ticket));
     }
   }
 
-  function showNotice(message, time) {
+  function showNotice(message, phase = "preview") {
+    if (notice.textContent === message) return;
+    notice.hidden = !message;
+    notice.dataset.phase = phase;
     notice.textContent = message;
-    notice.hidden = false;
-    noticeUntil = time + 1700;
-    announcement.textContent = message;
+    hintAnnouncement.textContent = message;
   }
 
-  function offerHint(now) {
-    if (!notice.hidden || run.wagonMode === "inside") return;
-    const next = run.entities.find((entity) => {
-      const ahead = entity.z - run.distance;
-      const isLocalHazard = entity.kind === "arch" || entity.kind === "gap";
-      return ahead > 2 && ahead <= 21 && Object.hasOwn(obstacleHints, entity.kind)
-        && !seenHints.has(entity.kind) && (!isLocalHazard || entity.lane === run.lane);
-    });
-    if (!next) return;
-    seenHints.add(next.kind);
-    showNotice(obstacleHints[next.kind], now);
+  function offerHint() {
+    if (run.distance < 18) return showNotice("Siga as pepitas");
+    if (run.wagonMode === "inside" || Math.abs(run.playerX - run.lane) > 0.5) return showNotice("");
+
+    // Entities are sorted by distance. A route never takes priority over a hazard.
+    let route;
+    for (const item of run.entities) {
+      const seconds = (item.z - run.distance) / run.speed;
+      if (seconds > 1.35) break;
+      if (seconds <= 0 || item.lane !== run.lane) continue;
+      const hint = obstacleHints[item.kind];
+      if (hint) {
+        if (seconds > hint.start) return showNotice(hint.preview);
+        const vertical = item.kind !== "barrier";
+        if (seconds < hint.end || (vertical && run.jumpTime !== null)
+          || (item.kind === "arch" && run.ducking)) return showNotice("");
+        return showNotice(hint.action, "act");
+      }
+      if (!route && routeHints[item.kind]) route = item;
+    }
+    if (route && (!shownRoutes.has(route.kind) || shownRoutes.get(route.kind) === route.id)) {
+      shownRoutes.set(route.kind, route.id);
+      return showNotice(routeHints[route.kind]);
+    }
+    showNotice("");
   }
 
   function recordResult() {
@@ -212,22 +242,16 @@
 
     renderFrame(now);
     refreshHud();
-    if (run.event === "card") {
-      sound.play("card");
-      showNotice("Cartão completo · +150 pontos", now);
-    } else if (run.event === "ticket" || run.event === "nugget" || run.event === "diamond") {
+    if (run.event === "card" || run.event === "ticket" || run.event === "nugget" || run.event === "diamond") {
       sound.play(run.event);
     }
-    if (noticeUntil && now >= noticeUntil) {
-      noticeUntil = 0;
-      notice.hidden = true;
-    }
-    offerHint(now);
+    offerHint();
     frameId = requestAnimationFrame(tick);
   }
 
   function beginFrames() {
     setView("running");
+    offerHint();
     previousTime = performance.now();
     frameId = requestAnimationFrame(tick);
   }
@@ -244,7 +268,6 @@
     openingRun = null;
     refreshHud();
     beginFrames();
-    showNotice("Pegue as pepitas. Pule a caixa ou mude de faixa.", previousTime);
   }
 
   function paintOpening() {
@@ -279,7 +302,8 @@
   }
 
   function start(withOpening) {
-    seenHints.clear();
+    shownRoutes.clear();
+    bonusUntil = 0;
     worldSeconds = 0;
     openingElapsed = 0;
     catchStarted = 0;

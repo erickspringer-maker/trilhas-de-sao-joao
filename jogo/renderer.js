@@ -513,7 +513,7 @@
       strip(-1.77, -1.51, -4.4, 112, "#9e9277");
       strip(1.49, 1.63, -4.4, 112, "#b5a282");
       strip(-ROAD_EDGE, ROAD_EDGE, -4.4, 138, stone);
-      if (texturedGround(0, -ROAD_EDGE, ROAD_EDGE, -4.4, 138, distance, 6.4)) {
+      if (texturedGround(0, -ROAD_EDGE, ROAD_EDGE, -4.4, 138, distance, 6.4, 0.66)) {
         strip(-ROAD_EDGE, ROAD_EDGE, -4.4, 138, stoneLight);
       } else {
         const first = Math.floor((distance - 4.4) / 0.79);
@@ -922,43 +922,10 @@
       }
     }
 
-    function crate() {
-      ellipse(2, 0, 20, 4.5, "#4c342a5f");
-      polygon([[-20, -17], [15, -17], [19, -12], [18, -1], [-18, -1]], "#855036");
-      polygon([[-20, -17], [-14, -22], [18, -22], [21, -17]], "#c28a54");
-      polygon([[-16, -18], [-12, -21], [16, -21], [18, -18]], "#774a31");
-      for (const fruit of [[-10, "#dc8f43"], [-3, "#dcb96b"], [5, "#af5938"], [11, "#c57442"]]) {
-        ellipse(fruit[0], -21.2, 5.1, 4, fruit[1]);
-        ellipse(fruit[0] - 1.2, -22.5, 1.4, 1, "#fff1ac82");
-      }
-      for (const y of [-17, -11, -5]) {
-        rectangle(-19, y, 38, 4.7, 0.6, "#ae7045");
-        line([[-16, y + 0.8], [16, y + 0.8]], "#d6985d", 0.65);
-      }
-      for (const x of [-17.5, 13.4]) {
-        rectangle(x, -18.5, 4.6, 19, 0.65, "#c18957");
-        ellipse(x + 2.3, -14.2, 0.7, 0.7, "#61432e");
-        ellipse(x + 2.3, -3.4, 0.7, 0.7, "#61432e");
-      }
-    }
-
-    function barrier() {
-      ellipse(0, 0, 21, 4.7, "#4c342a61");
-      for (const x of [-17, 13]) {
-        rectangle(x - 2.4, -1.6, 9, 2.7, 0.6, "#654734");
-        rectangle(x, -44, 5, 44, 0.9, "#804d36");
-        line([[x + 0.8, -43], [x + 0.8, -1]], "#c08a58", 0.86);
-      }
-      rectangle(-21, -42, 42, 16, 1.8, "#573e30");
-      rectangle(-20, -41, 40, 13, 1.5, "#a5543e");
-      for (let stripe = -15; stripe < 19; stripe += 11) {
-        polygon([[stripe, -40], [stripe + 6, -40], [stripe, -29], [stripe - 6, -29]], "#e9bc7d");
-      }
-      rectangle(-18, -22, 36, 4.2, 0.8, "#a06c46");
-      line([[-14, -19], [15, -27]], "#754b37", 1.45);
-      ellipse(-16.2, -35, 0.85, 0.85, "#684332");
-      ellipse(16.4, -35, 0.85, 0.85, "#684332");
-    }
+    const obstacles = globalThis.TrilhasObstacles.create(ctx, {
+      project, polygon, line, rectangle, ellipse, trackFace, sidePanel, panel, laneLimits, stonePier,
+      meter: () => meter,
+    });
 
     function ticket(type, phase) {
       ellipse(0, 1, 12, 3.6, "#5b402b65");
@@ -1190,49 +1157,10 @@
       }
     }
 
-    function arch(item, distance) {
-      const entry = item.z - distance;
-      const near = Math.max(-4.38, entry);
-      const far = entry + item.length;
-      if (far <= near) return;
-      const [left, right] = laneLimits(item, 0.027);
-      const clear = item.height;
-      const crown = clear + 0.39;
-      const thickness = 0.087;
-      const inset = Math.min(far, near + 0.43);
-      const end = Math.max(near, far - 0.40);
-      trackFace(left + thickness * 0.75, right - thickness * 0.55, near, far, 0.006, 0.006, "#2c201875");
-      stonePier(left, left + thickness, end, far, crown);
-      stonePier(right - thickness, right, end, far, crown);
-      sidePanel(left, near, far, clear, crown, "#aa856a");
-      sidePanel(right, near, far, clear, crown, "#5c493b");
-      trackFace(left, right, near, far, crown, crown, "#ba997a");
-      for (let seam = far - 0.25; seam > near + 0.025; seam -= 0.48) {
-        line([project(left, seam, crown + 0.03), project(right, seam, crown + 0.03)], "#e7c69f8c", 0.83);
-      }
-      if (entry < -4.38) return;
-      stonePier(left, left + thickness, near, inset, crown);
-      stonePier(right - thickness, right, near, inset, crown);
-      const bevel = (right - left) * 0.19;
-      polygon([
-        project(left, near, crown), project(right, near, crown),
-        project(right, near, clear - 0.07), project(right - bevel, near, clear + 0.044),
-        project(left + bevel, near, clear + 0.044), project(left, near, clear - 0.07),
-      ], "#cfab86");
-      panel(left - 0.018, right + 0.018, near - 0.007, crown - 0.076, crown + 0.023, "#e4be96");
-      panel(item.lane - 0.22, item.lane + 0.22, near - 0.01, clear + 0.08, crown - 0.08, "#81382a");
-      const [px, py, scale] = project(item.lane, near - 0.02, clear + 0.24);
-      const size = Math.max(1, meter * scale);
-      for (const dx of [-0.18, 0.18]) {
-        line([[px + size * (dx - 0.122), py - size * 0.061],
-          [px + size * dx, py + size * 0.050], [px + size * (dx + 0.122), py - size * 0.061]], "#ffe0a0", Math.max(0.6, size * 0.06));
-      }
-    }
-
-
-    function entity(item, distance, seconds, reducedMotion) {
+    function entity(item, run, seconds, reducedMotion) {
+      const distance = run.distance;
       if (item.kind === "arch") {
-        arch(item, distance);
+        obstacles.arch(item, distance, run);
         return;
       }
       const depth = item.z - distance;
@@ -1246,9 +1174,9 @@
       } else if (item.kind === "nugget" || item.kind === "diamond") {
         treasure(item.kind, seconds * 4.1 + item.z * 0.47, reducedMotion);
       } else if (item.kind === "crate") {
-        crate();
+        obstacles.crate();
       } else {
-        barrier();
+        obstacles.barrier(item);
       }
       ctx.restore();
     }
@@ -1353,7 +1281,7 @@
 
     function jumpEffects(run, landing, catchProgress, reducedMotion) {
       if (reducedMotion) return;
-      const power = Math.min(1, run.jumpHeight / 1.22);
+      const power = run.airAction === "jump" ? Math.min(1, run.jumpHeight / 1.22) : 0;
       if (catchProgress === null && power > 0.14) {
         ctx.save();
         ctx.globalAlpha = power * 0.52;
@@ -1386,6 +1314,20 @@
       ctx.restore();
     }
 
+    // The wolf reaches the aisle a little later than Lia. Blend on its own path.
+    function aisleWeight(run, lag, x) {
+      const at = run.distance - lag;
+      for (const item of run.entities) {
+        if (item.kind !== "wagonInside" || Math.abs(item.lane - x) >= 0.85) continue;
+        const entrance = item.z + item.ascent;
+        const exit = item.z + item.length - item.descent;
+        if (at < entrance - 5 || at > exit + 6) continue;
+        return smoothStep((at - entrance + 5) / 6) * smoothStep((exit + 6 - at) / 6)
+          * smoothStep((0.85 - Math.abs(x - item.lane)) / 0.5);
+      }
+      return 0;
+    }
+
     function wolf(run, catchProgress) {
       const catching = catchProgress !== null;
       const settle = catching ? smoothStep(catchProgress / 0.77) : 0;
@@ -1396,7 +1338,7 @@
       const depth = -distanceBehind * (1 - settle) - 0.05 * settle;
       const naturalX = Number.isFinite(run.wolfX) ? run.wolfX : run.playerX;
       const inside = run.wagonMode === "inside";
-      const trailX = naturalX + (inside ? 0.14 : 0.37 + openingClose * 0.13);
+      const trailX = naturalX + 0.37 + openingClose * 0.13 - 0.23 * aisleWeight(run, lag, naturalX);
       const flank = run.playerX < -0.6 ? 1 : -1;
       const sideByLia = run.playerX + flank * (inside ? 0.24 : 0.34);
       const lateral = trailX + (sideByLia - trailX) * settle;
@@ -1421,7 +1363,8 @@
     function player(run, landing, catchProgress, reducedMotion) {
       const elevation = run.elevation ?? 0;
       const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
-      const lift = run.jumpHeight * (reducedMotion ? 1 : 1.48) * (1 - stumble);
+      // Elevation and clearance can change abruptly at an edge. Their sum stays continuous.
+      const lift = run.jumpHeight * (1 - stumble);
       const [x, y] = project(run.playerX, 0, elevation + lift);
       const [, floor] = project(run.playerX, 0, elevation);
       const jumpHeight = floor - y;
@@ -1502,9 +1445,11 @@
       const { catchProgress = null, introProgress = null, landing = 0, reducedMotion = false, seconds = 0 } = presentation;
       openingClose = introProgress === null || reducedMotion ? 0 : 1 - smoothStep(introProgress);
       openingPan = width * openingClose * (0.09 - 0.12 * smoothStep((introProgress ?? 0) / 0.74));
-      const jumpTravel = catchProgress === null ? Math.min(1, run.jumpHeight / 1.23) : 0;
+      const jumpTravel = catchProgress === null && run.airAction === "jump"
+        ? smoothStep(run.jumpHeight / 1.36) : 0;
+      const landingPulse = Math.sin(landing * Math.PI) * landing;
       const bump = catchProgress === null ? 0 : Math.sin(catchProgress * 20) * Math.max(0, 0.62 - catchProgress * 2.7);
-      cameraTravel = reducedMotion ? 0 : (jumpTravel - landing * 0.59 + bump * 0.52) * Math.min(25, height * 0.035)
+      cameraTravel = reducedMotion ? 0 : (-jumpTravel * 0.46 + landingPulse * 0.30 + bump * 0.52) * Math.min(20, height * 0.027)
         - height * openingClose * 0.064;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -1546,19 +1491,23 @@
       }
       for (const item of visible) {
         if (isWagon(item)) {
-          wagons?.draw(item, run);
+          const exposure = wagons.draw(item, run);
+          if (exposure <= 0) continue;
+          ctx.save();
+          ctx.globalAlpha *= exposure;
           for (const [pickup, car] of wagonCollectibles) {
-            if (car === item && pickup.z >= distance - 3.25) entity(pickup, distance, seconds, reducedMotion);
+            if (car === item && pickup.z >= distance - 3.25) entity(pickup, run, seconds, reducedMotion);
           }
+          ctx.restore();
         } else if (!walkable(item) && !wagonCollectibles.has(item) && item.z >= distance) {
-          entity(item, distance, seconds, reducedMotion);
+          entity(item, run, seconds, reducedMotion);
         }
       }
       wolf(run, catchProgress);
       player(run, landing, catchProgress, reducedMotion);
       for (const item of visible) {
         if (!walkable(item) && !wagonCollectibles.has(item) && item.z < distance && item.z > distance - 3.45) {
-          entity(item, distance, seconds, reducedMotion);
+          entity(item, run, seconds, reducedMotion);
         }
         if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") wagons?.drawOverlay?.(item, run);
       }
