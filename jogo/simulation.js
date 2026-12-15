@@ -11,6 +11,8 @@
 
   const MAX_SPEED = 27;
   const MAX_SUBSTEP = 1 / 120;
+  const CYCLE = Math.PI * 2;
+  const BUFFER_SECONDS = 0.09;
   const LANE_SPEED = 7;
   const JUMP_SPEED = 8.45;
   const GRAVITY = 26;
@@ -181,6 +183,7 @@
       speed: 13,
       lane: 0,
       playerX: 0,
+      lean: 0,
       jumpHeight: 0,
       jumpTime: null,
       airAction: null,
@@ -196,6 +199,9 @@
       ducking: false,
       duckTime: 0,
       stride: 0,
+      footContact: null,
+      pendingAction: null,
+      triggeredAction: null,
       entities: [],
       ended: false,
       score: 0,
@@ -232,8 +238,22 @@
     run.ducking = false;
   }
 
+  // A true return from jump/duck means the action and its sound start immediately.
+  // During a descent only the latest request can fire, on the next actual landing.
+  function bufferAction(run, action) {
+    if (run.verticalSpeed <= 0 && run.wagonMode !== "inside") {
+      run.pendingAction = { action, remaining: BUFFER_SECONDS };
+    }
+    return false;
+  }
+
+  function clearInput(run) {
+    run.pendingAction = null;
+  }
+
   function jump(run) {
-    if (run.ended || run.wagonMode === "inside" || run.jumpTime !== null) return false;
+    if (run.ended || run.wagonMode === "inside") return false;
+    if (run.jumpTime !== null) return bufferAction(run, "jump");
     stopDucking(run);
     run.jumpTime = 0;
     run.airAction = "jump";
@@ -242,10 +262,24 @@
   }
 
   function duck(run) {
-    if (run.ended || run.jumpTime !== null || run.ducking) return false;
+    if (run.ended || run.ducking) return false;
+    if (run.jumpTime !== null) return bufferAction(run, "duck");
     run.ducking = true;
     run.duckTime = SLIDE_SECONDS;
     return true;
+  }
+
+  function updateInput(run, elapsed) {
+    const pending = run.pendingAction;
+    if (!pending) return;
+    pending.remaining -= elapsed;
+    if (run.wagonMode === "inside" || pending.remaining < -1e-9) {
+      clearInput(run);
+    } else if (run.jumpTime === null) {
+      clearInput(run);
+      const started = pending.action === "jump" ? jump(run) : duck(run);
+      if (started) run.triggeredAction = pending.action;
+    }
   }
 
   function collectTicket(run, ticket) {
@@ -269,6 +303,9 @@
   }
 
   function hit(run) {
+    clearInput(run);
+    run.triggeredAction = null;
+    run.footContact = null;
     run.ended = true;
     run.event = "hit";
   }
@@ -347,8 +384,13 @@
       }
     }
     if (feet < surface.height) {
-      if (run.verticalSpeed <= 0 && rise <= STEP_HEIGHT) land(run, surface);
-      else hit(run);
+      if (run.verticalSpeed <= 0 && rise <= STEP_HEIGHT) {
+        // Only charge the input buffer for the fraction before contact.
+        const contactTime = dt * run.jumpHeight / (run.jumpHeight + surface.height - feet);
+        land(run, surface);
+        return contactTime;
+      }
+      hit(run);
       return;
     }
 
@@ -397,12 +439,33 @@
     }
   }
 
-  function updateWolf(run, meters, dt) {
+  function wrapPhase(angle) {
+    let phase = angle % CYCLE;
+    if (phase < 0) phase += CYCLE;
+    // Tiny rounding errors at the end of the opening must not lose a contact.
+    if (phase < 1e-10 || CYCLE - phase < 1e-10) return 0;
+    return Math.abs(phase - Math.PI) < 1e-10 ? Math.PI : phase;
+  }
+
+  // A cycle contains two foot contacts. The opening uses the same clock.
+  function advanceGait(run, dt, landed = false) {
+    const pace = Math.max(0, Math.min(1, (run.speed - 13) / (MAX_SPEED - 13)));
+    const previousHalf = run.stride >= Math.PI;
+    run.stride = wrapPhase(run.stride + CYCLE * dt * (2.1 + 0.65 * pace));
+    run.wolfStride = wrapPhase(run.wolfStride + CYCLE * dt * (2.2 + 0.8 * pace));
+    if (landed) {
+      run.stride = Math.round(run.stride / Math.PI) % 2 * Math.PI;
+      run.footContact = "landing";
+    } else if (dt > 0 && run.jumpTime === null && !run.ducking && previousHalf !== (run.stride >= Math.PI)) {
+      run.footContact = "step";
+    }
+  }
+
+  function updateWolf(run, dt) {
     const targetX = Math.max(-1.07, Math.min(1.07, run.playerX - 0.13));
     const lag = 1.88 + 0.19 * Math.sin(run.distance * 0.057) + 0.095 * (run.speed - 13) / (MAX_SPEED - 13);
     run.wolfX += (targetX - run.wolfX) * Math.min(dt * 5.1, 1);
     run.wolfLag += (lag - run.wolfLag) * Math.min(dt * 4.0, 1);
-    run.wolfStride = (run.wolfStride + meters * 1.76) % (Math.PI * 2);
     const surface = surfaceAt(run.entities, run.distance - run.wolfLag, run.wolfX);
     // A short settling motion also softens the change when the wolf leaves a wagon edge.
     run.wolfElevation += (surface.height - run.wolfElevation) * Math.min(dt * 15, 1);
@@ -411,11 +474,14 @@
   function advance(run, dt) {
     const oldDistance = run.distance;
     const laneChange = run.lane - run.playerX;
-    run.playerX += Math.sign(laneChange) * Math.min(Math.abs(laneChange), LANE_SPEED * dt);
+    const shift = Math.sign(laneChange) * Math.min(Math.abs(laneChange), LANE_SPEED * dt);
+    run.playerX += shift;
+    const lateral = shift / (LANE_SPEED * dt);
+    run.lean += (lateral - run.lean) * (1 - Math.exp(-dt * (shift ? 24 : 17)));
+    if (Math.abs(run.lean) < 1e-5) run.lean = 0;
 
     const meters = run.speed * dt;
     run.distance += meters;
-    run.stride = (run.stride + meters * 1.65) % (Math.PI * 2);
     run.speed = Math.min(MAX_SPEED, 13 + run.distance * 0.014);
 
     if (run.ducking) {
@@ -429,13 +495,19 @@
     run.wagonMode = surface.wagonMode;
     if (run.wagonMode === "inside") run.lane = surface.lane;
 
-    updateHeight(run, surface, dt);
+    const contactTime = updateHeight(run, surface, dt);
     if (!run.ended) checkEntities(run, oldDistance);
-    updateWolf(run, meters, dt);
+    if (!run.ended) {
+      advanceGait(run, dt, contactTime !== undefined);
+      updateInput(run, contactTime ?? dt);
+    }
+    updateWolf(run, dt);
   }
 
   function step(run, dt) {
     run.event = null;
+    run.footContact = null;
+    run.triggeredAction = null;
     if (run.ended || !Number.isFinite(dt) || dt <= 0) return run;
 
     const substeps = Math.ceil(dt / MAX_SUBSTEP);
@@ -450,5 +522,7 @@
     return run;
   }
 
-  globalThis.TrilhasSim = Object.freeze({ createRun, step, move, jump, duck, districtAt, DISTRICTS });
+  globalThis.TrilhasSim = Object.freeze({
+    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, DISTRICTS,
+  });
 })();

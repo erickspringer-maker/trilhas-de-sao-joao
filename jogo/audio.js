@@ -26,10 +26,9 @@
     let nextMix = 0;
     let nextSteam = 0;
     let nextRail = 2.5;
-    let nextStep = 0;
+    let lastContactDistance = null;
     let nextWhistle = 8;
     let nextMelody = 58;
-    let wasAirborne = false;
     let rebaseDistance = false;
     const voices = new Map();
 
@@ -320,15 +319,12 @@
       const when = context.currentTime + 0.012;
       const distance = run.distance;
       const pace = Math.max(0, Math.min(1, (run.speed - 13) / 14));
-      const airborne = run.jumpHeight > 0.055;
       if (rebaseDistance) {
         nextSteam = distance + 0.7;
         nextRail = distance + 3.4;
-        nextStep = distance + 1;
         nextWhistle = Math.max(nextWhistle, distance + 8);
         nextMelody = Math.max(nextMelody, distance + 24);
         nextMix = 0;
-        wasAirborne = airborne;
         rebaseDistance = false;
       }
 
@@ -356,14 +352,11 @@
         trailMelody(when);
         nextMelody = distance + 203;
       }
-      if (!airborne && wasAirborne) {
-        footstep(when, true);
-        nextStep = distance + 3.9 + pace * 1.2;
-      } else if (!airborne && distance >= nextStep) {
-        footstep(when);
-        nextStep = distance + 3.55 + pace * 1.03;
+      // Contacts are emitted at the same half-cycle boundaries used to draw Lia.
+      if (run.footContact && distance !== lastContactDistance) {
+        footstep(when, run.footContact === "landing");
+        lastContactDistance = distance;
       }
-      wasAirborne = airborne;
     }
 
     function start() {
@@ -371,10 +364,9 @@
       nextMix = 0;
       nextSteam = 0;
       nextRail = 2.5;
-      nextStep = 0;
+      lastContactDistance = null;
       nextWhistle = 8;
       nextMelody = 58;
-      wasAirborne = false;
       rebaseDistance = false;
       if (context) finishVoices(0.035);
       wake();

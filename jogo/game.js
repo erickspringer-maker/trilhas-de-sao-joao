@@ -102,6 +102,7 @@
     if (!running) {
       sound.pause();
       gesture = null;
+      sim.clearInput(run);
       showNotice("");
       if (frameId) cancelAnimationFrame(frameId);
       frameId = 0;
@@ -225,10 +226,10 @@
     const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
     worldSeconds += dt;
-    const wasAirborne = run.jumpTime !== null;
     sim.step(run, dt);
-    if (wasAirborne && run.jumpTime === null) landingAt = now;
+    if (run.footContact === "landing") landingAt = now;
     sound.update(run, dt);
+    if (run.triggeredAction) sound.play(run.triggeredAction);
 
     if (run.ended) {
       recordResult();
@@ -276,8 +277,6 @@
     const distance = -38 * (1 - progress);
     openingRun.distance = distance;
     openingRun.playerX = -0.26 * step + Math.sin(progress * Math.PI * 3) * 0.035;
-    openingRun.stride = distance * 1.65;
-    openingRun.wolfStride = distance * 1.76;
     openingRun.wolfX = run.wolfX - 0.20 * step;
     openingRun.wolfLag = run.wolfLag + 0.22 * (1 - progress) - 0.78 * step;
     renderer.draw(openingRun, {
@@ -291,10 +290,12 @@
     frameId = 0;
     if (view !== "opening" || document.hidden) return;
 
-    const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+    const dt = Math.min(openingDuration - openingElapsed, 0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
     openingElapsed = Math.min(openingDuration, openingElapsed + dt);
     worldSeconds += dt;
+    openingRun.footContact = null;
+    sim.advanceGait(openingRun, dt);
     paintOpening();
     sound.update(openingRun, dt);
     if (openingElapsed === openingDuration) startRun();
@@ -312,6 +313,8 @@
     sound.activate();
     if (withOpening) {
       openingRun = { ...run };
+      // Count back from the starting pose, so the full chase ends on the same foot.
+      sim.advanceGait(openingRun, -openingDuration);
       setView("opening");
       sound.start();
       previousTime = performance.now();

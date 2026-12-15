@@ -104,9 +104,13 @@
     const panorama = loadPanorama("visual/campo-das-vertentes.webp");
     const miningPanorama = loadPanorama("visual/serra-do-lenheiro.webp");
     const materialAtlas = loadPanorama("visual/pedras-e-materiais.webp");
-    const liaSprites = loadPanorama("visual/lia-correndo.png");
-    const liaActions = loadPanorama("visual/lia-acoes.png");
-    const wolfSprites = loadPanorama("visual/guara-correndo.png");
+    const animation = globalThis.TrilhasAnimation.create(ctx, loadPanorama);
+    const vegetation = globalThis.TrilhasVegetation.create(ctx);
+    const symbols = {};
+    for (const [kind, icon] of [["station", "train"], ["town", "town"], ["mine", "mine"]]) {
+      const d = document.querySelector("#ic-" + icon + " path").getAttribute("d");
+      symbols[kind] = new Path2D(d);
+    }
 
     function materialTile(index) {
       if (!materialAtlas?.naturalWidth) return null;
@@ -620,7 +624,15 @@
           line([project(verge, z, top), project(ridge, Math.max(nearEdge, z + slant), top + pitch)], "#4b302661", near < 11 ? 0.93 : 0.58);
         }
       }
-      line([project(ridge, farEdge, top + pitch), project(ridge, nearEdge, top + pitch)], "#dda27e", 1.25);
+      if (near < 27) {
+        line([project(outer, nearEdge, top), project(ridge, nearEdge, top + pitch), project(verge, nearEdge, top)], "#663624", 3.2);
+        line([project(ridge, nearEdge, top + pitch + 0.035), project(verge, nearEdge, top + 0.03)], "#ffbe73", 1.52);
+        if (seed % 3 === 0) {
+          const a = project((outer + inner) / 2, nearEdge, top + pitch * 0.35);
+          ellipse(a[0], a[1], meter * a[2] * 0.12, meter * a[2] * 0.1, "#472c20");
+        }
+      }
+      line([project(ridge, farEdge, top + pitch), project(ridge, nearEdge, top + pitch)], "#efb16f", 1.7);
       sidePanel(verge, nearEdge, farEdge, top - 0.12, top + 0.003, "#563a2b");
       line([project(verge, farEdge, top - 0.019), project(verge, nearEdge, top - 0.019)], "#e4ae84", 1.05);
     }
@@ -664,6 +676,8 @@
       const paints = district === 0 ? STATION_PAINT : TOWN_PAINT;
       const [plaster, accent, trim] = paints[(lot + (district === 0 ? 0 : 2)) % paints.length];
       if (near < 41) {
+        trackFace(outer - 0.16, side + 0.04, near - 0.18, far + 0.24, 0, 0, "#42231645");
+        trackFace(outer, side + 0.02, near - 0.065, far, 0, 0, "#37201763");
         const edge = twoFloors ? -0.93 : -1.19 - noise(lot + 6) * 0.24;
         polygon([project(side, near), project(side, far), project(edge, far + 2.16), project(edge + 0.13, near + 1.85)],
           "#48392e29");
@@ -677,19 +691,28 @@
         polygon(front, plaster);
         if (near < 40) materialPanel(2, front, 0.60);
         panel(outer, side, near - 0.004, 0, top, plaster + "5e");
-        panel(outer, side, near - 0.005, 0, top, "#404b6a32");
+        const wall = ctx.createLinearGradient(0, project(side, near, top)[1], 0, project(side, near)[1]);
+        wall.addColorStop(0, "#4e281b88");
+        wall.addColorStop(0.16, "#75412a2c");
+        wall.addColorStop(0.75, "#47344137");
+        wall.addColorStop(1, "#251b208e");
+        panel(outer, side, near - 0.005, 0, top, wall);
+        panel(side - 0.047, side, near - 0.01, 0.37, top, "#ffdda0bb");
         panel(outer, side, near - 0.005, 0.018, 0.36, "#796d57");
         panel(outer, side, near - 0.006, 0.36, 0.425, "#b49a77");
         panel(outer, side, near - 0.006, top - 0.18, top - 0.105, trim);
-        if (near < 28) {
-          for (const fraction of [0.27, 0.68]) {
+        if (near < 30) {
+          const bays = side - outer < 0.78 ? [0.5] : [0.27, 0.72];
+          for (const fraction of bays) {
             const x = outer + (side - outer) * fraction;
             windowFront(x - 0.087, x + 0.087, near - 0.015, 0.78, 1.87, accent);
             if (twoFloors) windowFront(x - 0.095, x + 0.095, near - 0.015, 3.18, 4.38, accent);
           }
         }
       }
-      sidePanel(side + 0.003, near, far, top - 0.34, top, "#77534229");
+      sidePanel(side + 0.003, near, far, top - 0.44, top, "#7735203b");
+      sidePanel(side + 0.004, near, far, top - 0.235, top, "#46201e68");
+      sidePanel(side + 0.004, near, far, 0.49, top - 0.45, "#ffe5ae3b");
       sidePanel(side + 0.007, near, far, 0.011, 0.39, "#7d6a58");
       materialPanel(3, [project(side + 0.008, far, 0.39), project(side + 0.008, near, 0.39),
         project(side + 0.008, near, 0.011), project(side + 0.008, far, 0.011)], near < 24 ? 0.72 : 0);
@@ -702,6 +725,13 @@
         sidePanel(side + 0.012, near, far, 2.87, 2.91, "#ebd3ab");
       }
 
+      if (near < 20 && twoFloors) {
+        const balcony = Math.max(near, rawNear + span * 0.08);
+        sidePanel(side + 0.12, balcony, far - 0.12, 2.89, 3.04, "#603923");
+        for (let z = far - 0.20; z > balcony; z -= 0.27)
+          line([project(side + 0.12, z, 3.02), project(side + 0.12, z, 3.57)], "#352a24", 1);
+        sidePanel(side + 0.12, balcony, far - 0.12, 3.53, 3.61, "#613d26");
+      }
       const doorZone = lot % 2 ? 0.36 : 0.68;
       const door = rawNear + span * doorZone;
       if (door >= near + 0.06 && door < far - 0.75) doorway(side, door, door + 0.79, 2.03, accent);
@@ -744,34 +774,8 @@
       const shape = noise(index * 5.75 + 124);
       const [x, y, scale] = project(side, depth);
       const size = meter * scale * (0.49 + shape * 0.77);
-      if (rock) {
-        const outer = [
-          [x - size * 0.88, y], [x - size * 0.75, y - size * 0.62],
-          [x - size * 0.45, y - size * 0.91], [x + size * 0.19, y - size * 0.86],
-          [x + size * 0.56, y - size * 0.63], [x + size * 0.74, y - size * 0.15], [x + size * 0.61, y],
-        ];
-        polygon(outer, "#776e5c");
-        polygon([outer[1], outer[2], outer[3], outer[4], [x + size * 0.15, y - size * 0.52],
-          [x - size * 0.29, y - size * 0.56]], "#b8a387");
-        polygon([outer[0], outer[1], [x - size * 0.32, y - size * 0.51], [x - size * 0.06, y - size * 0.22],
-          [x + size * 0.09, y]], "#918772");
-        line([[x - size * 0.65, y - size * 0.36], [x, y - size * 0.42], [x + size * 0.47, y - size * 0.32]],
-          "#554c42", Math.max(0.42, size * 0.029));
-        return;
-      }
-      ellipse(x + size * 0.30, y, size * 0.67, size * 0.13, "#382a2053", 0.17);
-      const trunk = Math.max(0.75, size * 0.086);
-      const bend = (shape - 0.5) * size * 0.68;
-      line([[x, y], [x - bend * 0.83, y - size * 0.64], [x - bend, y - size * 0.93]], "#51412e", trunk);
-
-      for (let leaf = 0; leaf < 13; leaf += 1) {
-        const hash = index * 3.1 + leaf * 6.2;
-        const offset = -0.66 + noise(hash) * 1.32;
-        const level = 0.69 + noise(hash + 6) * 0.89;
-        const w = 0.16 + noise(hash + 5.6) * 0.35;
-        ellipse(x + (offset * size) - bend, y - level * size, size * w, size * (0.115 + w * 0.54),
-          LEAF_PALETTE[(leaf + index) % LEAF_PALETTE.length], offset * 0.35);
-      }
+      if (x < -1.35 * size || x > width + 1.35 * size) return;
+      vegetation(x, y, size, index, rock);
     }
 
     function brush(x, y, s, seed) {
@@ -841,7 +845,8 @@
         if (local === 2) {
           treeside(-2.55 - noise(index + 20) * 0.40, depth + 2.65, index, index % 4 !== 2);
           treeside(-3.31 - noise(index + 61) * 0.50, depth + 0.5, index + 1, true);
-          if (index % 4 === 1) {
+          treeside(-2.45 - noise(index + 71) * 0.60, depth + 5.5, index + 4, index % 3 !== 0);
+          if (index % 8 === 1) {
             gallery(depth, index);
           } else if (depth > -3.7) {
             const [x, y, scale] = project(-1.88 - noise(index) * 0.34, depth);
@@ -938,20 +943,13 @@
       rectangle(-11.3, -7.5, 22.6, 15, 2.6, "#d3984f");
       rectangle(-10.5, -6.7, 21, 13.4, 2.8, "#edc87b");
       line([[-10.6, -6], [10.6, -6]], "#ffe5a2", 0.73);
-      const ink = TICKET_INK[type];
-      if (type === "station") {
-        rectangle(-5.1, -4.15, 10.2, 7.6, 1.55, ink);
-        rectangle(-3.3, -2.9, 6.6, 3.05, 0.67, "#edc87b");
-        line([[-4.3, 5], [-2.4, 2.55]], ink, 1.05);
-        line([[4.3, 5], [2.4, 2.55]], ink, 1.05);
-      } else if (type === "town") {
-        polygon([[-6.3, -0.4], [0, -5.6], [6.3, -0.4], [4.9, -0.4], [4.9, 4.95], [-4.9, 4.95], [-4.9, -0.4]], ink);
-        rectangle(-1.15, 0.25, 2.3, 4.6, 0.6, "#edc87b");
-      } else {
-        line([[-4.7, 4.45], [3.7, -4.35]], ink, 2.15);
-        line([[-0.8, -4.8], [3.7, -4.2], [5.6, -0.15]], ink, 1.45);
-        ellipse(-4.9, -0.6, 1.01, 1.01, ink);
-      }
+      ctx.save();
+      ctx.scale(0.63, 0.63);
+      ctx.translate(-12, -12);
+      ctx.strokeStyle = TICKET_INK[type];
+      ctx.lineWidth = 2.65;
+      ctx.stroke(symbols[type]);
+      ctx.restore();
     }
 
     function isWagon(item) {
@@ -1092,6 +1090,11 @@
         [start + item.ascent, plateau, item.height, item.height, { side: "#805637", shade: "#593d2d", top: "#c49a68" }],
         [plateau, start + item.length, item.height, 0, { side: "#705239", shade: "#503b30", top: "#956c49" }],
       ];
+      // Edge markers identify the sides that do not accept a late lane change.
+      for (const side of [left, right - 0.024]) {
+        if (start + item.ascent > -3.9)
+          trackFace(side, side + 0.024, Math.max(start, -3.9), start + item.ascent, 0, item.height, "#442918");
+      }
       const clipping = -4.38;
       for (let index = sections.length - 1; index >= 0; index -= 1) {
         const [entry, far, h1, h2, palette] = sections[index];
@@ -1111,6 +1114,14 @@
         line([project(right - 0.009, near, heightAt(near) + 0.045),
           project(right - 0.009, far, h2 + 0.045)], "#4e372d", 1.42);
         const middle = (entry + far) * 0.5;
+        if (index === 0) {
+          for (const edge of [left, right - 0.038]) {
+            trackFace(edge, edge + 0.038, near, far, h1 + 0.025, h2 + 0.025, "#ffe3a0");
+            for (let z = far - 0.41; z > near; z -= 0.86) {
+              trackFace(edge, edge + 0.038, z, z + 0.36, heightAt(z) + 0.03, heightAt(z + 0.36) + 0.03, "#603323");
+            }
+          }
+        }
         if (index !== 1 && middle > near) climbingArrow(item.lane, middle, heightAt(middle), index === 0);
       }
     }
@@ -1220,23 +1231,6 @@
     }
 
 
-    function spriteFrame(image, count, frame, height, lean = 0, horizontalScale = 1) {
-      if (!image?.naturalWidth || !image.naturalHeight) return false;
-      const frameWidth = image.naturalWidth / count;
-      const frameHeight = image.naturalHeight;
-      const scale = height / frameHeight;
-      const displayWidth = frameWidth * scale * horizontalScale;
-      ctx.rotate(lean);
-      ctx.drawImage(image, frameWidth * frame, 0, frameWidth, frameHeight,
-        -displayWidth * 0.5, -height * 0.98, displayWidth, height);
-      return true;
-    }
-
-    function gaitPhase(angle, count) {
-      const cycle = (angle % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      return Math.min(count - 1, Math.floor(cycle * count / (Math.PI * 2)));
-    }
-
     function motionDust(x, y, size, phase, soft) {
       const lift = (Math.sin(phase * 2) + 1) * 0.5;
       for (let index = 0; index < 4; index += 1) {
@@ -1328,7 +1322,7 @@
       return 0;
     }
 
-    function wolf(run, catchProgress) {
+    function wolf(run, catchProgress, reducedMotion) {
       const catching = catchProgress !== null;
       const settle = catching ? smoothStep(catchProgress / 0.77) : 0;
       const lag = Number.isFinite(run.wolfLag) ? run.wolfLag : 1.7;
@@ -1356,7 +1350,7 @@
       ctx.translate(x, y - stepBob);
       if (catching && flank > 0 && catchProgress > 0.45) ctx.scale(-1, 1);
       const lean = (run.playerX - naturalX) * 0.085 * (1 - settle);
-      if (!spriteFrame(wolfSprites, 4, gaitPhase(stride, 4), size, lean)) fallbackGuara(size, stride);
+      if (!animation.pursuer(size, stride, lean, reducedMotion)) fallbackGuara(size, stride);
       ctx.restore();
     }
 
@@ -1380,14 +1374,10 @@
         airborne ? "#24273755" : "#2024338f");
       if (!airborne && !run.ended) motionDust(x, floor, 24 * s, phase, elevation > 0.1);
       const flank = run.playerX < -0.6 ? 1 : -1;
-      const lean = (run.lane - run.playerX) * 0.097 * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
-      const squash = reducedMotion ? 0 : landing * 0.10;
-      const spriteHeight = size * (1 - squash) * (1 - stumble * 0.065);
+      const lean = run.lean * (reducedMotion ? 0.043 : 0.103) * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
       ctx.save();
-      ctx.translate(x, y - bob * s * 0.67);
-      const rendered = (airborne || crouching)
-        ? spriteFrame(liaActions, 2, crouching ? 1 : 0, spriteHeight * (crouching ? 0.67 : 0.96), lean, crouching ? 1.28 : 1)
-        : spriteFrame(liaSprites, 4, gaitPhase(phase, 4), spriteHeight, lean, 1 + squash * 0.82);
+      ctx.translate(x, y);
+      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion);
       ctx.restore();
       if (rendered) return;
       ctx.save();
@@ -1470,7 +1460,7 @@
       vergeGrowth(distance, blend > 0.5);
       sceneryFx?.(environment);
       roadside(distance);
-      globalThis.TrilhasTrain?.draw(ctx, { project, distance });
+      globalThis.TrilhasTrain?.draw(ctx, { project, distance, reducedMotion });
       fence(distance);
       jumpEffects(run, landing, catchProgress, reducedMotion);
 
@@ -1503,7 +1493,7 @@
           entity(item, run, seconds, reducedMotion);
         }
       }
-      wolf(run, catchProgress);
+      wolf(run, catchProgress, reducedMotion);
       player(run, landing, catchProgress, reducedMotion);
       for (const item of visible) {
         if (!walkable(item) && !wagonCollectibles.has(item) && item.z < distance && item.z > distance - 3.45) {

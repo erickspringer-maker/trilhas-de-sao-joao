@@ -7,15 +7,31 @@
   const halfGauge = 0.40;
   const tau = Math.PI * 2;
 
-  function draw(ctx, { project, distance }) {
-    const separation = 9.4 + 2.7 * Math.sin(0.85 + distance / 93);
+  let vapour;
+  function steamTexture() {
+    if (vapour) return vapour;
+    vapour = document.createElement("canvas");
+    vapour.width = vapour.height = 96;
+    const c = vapour.getContext("2d");
+    const gradient = c.createRadialGradient(45, 44, 1, 48, 48, 48);
+    gradient.addColorStop(0, "#fff8e7cc");
+    gradient.addColorStop(0.53, "#fff0d581");
+    gradient.addColorStop(1, "#f9dec900");
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, 96, 96);
+    return vapour;
+  }
+
+  function draw(ctx, { project, distance, reducedMotion }) {
+    // The locomotive faces the runner's camera, reversing with the carriages ahead.
+    const separation = reducedMotion ? 8.2 : 8.6 + 4.65 * Math.cos(distance / 32 + 1.16);
     const trainTravel = distance + separation;
-    const engine = separation + 4.1;
-    const tender = separation + 0.22;
-    const wagon = separation - 5.6;
+    const engine = 0;
+    const tender = -3.88;
+    const wagon = -9.70;
 
     function point(side, height, depth) {
-      return project(trackCenter + side, depth, height);
+      return project(trackCenter + side, separation + 8.3 - depth, height);
     }
 
     function shape(vertices, color) {
@@ -46,7 +62,7 @@
 
     function box(left, right, bottom, top, near, far, palette) {
       shape([[left, bottom, near], [left, bottom, far], [left, top, far], [left, top, near]], palette.side);
-      shape([[left, bottom, near], [right, bottom, near], [right, top, near], [left, top, near]], palette.rear);
+      shape([[left, bottom, far], [right, bottom, far], [right, top, far], [left, top, far]], palette.rear);
       shape([[left, top, near], [left, top, far], [right, top, far], [right, top, near]], palette.top);
     }
 
@@ -80,15 +96,15 @@
     }
 
     function wheelset(depths, radius, passenger) {
-      const phase = -trainTravel / radius;
+      const phase = trainTravel / radius;
       for (const position of depths) wheel(halfGauge, position, radius, phase, passenger);
       for (const position of depths) wheel(-halfGauge, position, radius, phase, passenger);
     }
 
     function rod(depths, radius) {
-      const phase = -trainTravel / radius;
+      const phase = trainTravel / radius;
       const axle = radius + 0.038;
-      const side = -halfGauge - 0.029;
+      const side = -0.593;
       const cy = axle + Math.sin(phase) * radius * 0.38;
       const cz = Math.cos(phase) * radius * 0.38;
       const near = depths[depths.length - 1] + cz - 0.11;
@@ -157,14 +173,14 @@
     }
 
     function smoke() {
-      const emission = trainTravel / 2.16;
+      const emission = reducedMotion ? 1.5 : trainTravel / 2.16;
       const chimney = engine + 6.69;
       for (let puff = 6; puff >= 0; puff -= 1) {
         const age = (emission % 1 + puff) / 7;
         const variation = Math.sin((Math.floor(emission) - puff) * 2.835);
         const side = 0.02 + age * 0.25 + variation * age * 0.17;
         const h = 3.18 + 2.42 * age + Math.sin(age * 7) * 0.17;
-        const depth = chimney - age * 4.82;
+        const depth = chimney + age * 2.6;
         const [x, y] = point(side, h, depth);
         const radius = 0.095 + age * 0.4;
         const rx = Math.max(0.1, Math.abs(point(side + radius, h, depth)[0] - x));
@@ -178,12 +194,7 @@
         for (let lobe = 0; lobe < 3; lobe += 1) {
           const lx = (lobe - 1) * 0.48;
           const ly = Math.sin(lobe * 2.2 + variation) * 0.25;
-          const gradient = ctx.createRadialGradient(lx - 0.12, ly - 0.1, 0.02, lx, ly, 1);
-          gradient.addColorStop(0, "#fff4deb8");
-          gradient.addColorStop(0.53, "#f8e5c1a3");
-          gradient.addColorStop(1, "#f5e4c700");
-          ctx.fillStyle = gradient;
-          ctx.fillRect(lx - 1, ly - 1, 2, 2);
+          ctx.drawImage(steamTexture(), lx - 1, ly - 1, 2, 2);
         }
         ctx.restore();
       }
@@ -191,13 +202,13 @@
 
     function locomotive() {
       const z = engine;
-      const charcoal = ["#293e45", "#34515b", "#456977", "#66808a", "#405e6b", "#2d4a56", "#263a45", "#1b2b35"];
+      const charcoal = ["#1d2020", "#303334", "#535047", "#a18a63", "#514f48", "#343b39", "#242d30", "#192325"];
       const brass = ["#96613b", "#c18a42", "#e5ad58", "#f7ce7b", "#bd8c48", "#8f653a", "#765234", "#5c3e2c"];
       const black = ["#242f37", "#303c46", "#475867", "#526676", "#364a56", "#273b45", "#202e38", "#192730"];
       const drivingWheels = [z + 5.36, z + 4.16, z + 2.96];
 
       wheelset([z + 7.08], 0.33, false);
-      wheelset(drivingWheels, 0.53, false);
+      for (const depth of drivingWheels) wheel(halfGauge, depth, 0.53, trainTravel / 0.53, false);
       wheelset([z + 0.8], 0.32, true);
 
       box(-0.56, 0.56, 0.53, 0.88, z - 0.18, z + 7.48, { side: "#a44737", rear: "#70302c", top: "#c96950" });
@@ -212,6 +223,30 @@
         const x = -0.52 + index * 0.146;
         stroke([[x, 0.67, z + 7.47], [x * 1.1, 0.15, z + 8.21]], "#e3a163", 0.035);
       }
+
+      box(-0.6, 0.6, 0.89, 2.65, z + 0.1, z + 2.16, { side: "#23665f", rear: "#154347", top: "#548274" });
+      panel(-0.603, 1.03, 1.12, z + 0.13, z + 2.11, "#ca6f44");
+      panel(-0.606, 1.12, 1.16, z + 0.13, z + 2.11, "#edbd67");
+      panel(-0.606, 1.62, 2.47, z + 0.49, z + 1.82, "#a88a60");
+      panel(-0.611, 1.69, 2.40, z + 0.55, z + 1.75, "#152d35");
+      panel(-0.616, 1.72, 2.37, z + 0.6, z + 0.87, "#88775a");
+      shape([
+        [-0.617, 2.36, z + 0.9], [-0.617, 2.36, z + 1.39],
+        [-0.617, 1.75, z + 1.61], [-0.617, 1.75, z + 1.45],
+      ], "#c9aa7861");
+      panel(-0.619, 1.68, 2.42, z + 1.13, z + 1.195, "#91764f");
+      for (const x of [-0.54, 0.25]) {
+        shape([[x, 1.76, z + 2.17], [x + 0.29, 1.76, z + 2.17],
+          [x + 0.29, 2.49, z + 2.17], [x, 2.49, z + 2.17]], "#c4a46c");
+        shape([[x + 0.03, 1.82, z + 2.18], [x + 0.26, 1.82, z + 2.18],
+          [x + 0.26, 2.44, z + 2.18], [x + 0.03, 2.44, z + 2.18]], "#152d35");
+      }
+      for (const step of [0.40, 0.62, 0.86]) {
+        box(-0.72, -0.42, step, step + 0.074, z + 0.23, z + 0.68,
+          { side: "#403c31", rear: "#5c4a38", top: "#a58660" });
+      }
+      archRoof(z - 0.02, z + 2.32, 0.69, 2.68, 0.22,
+        ["#663437", "#935047", "#aa6251", "#84453d", "#61383c", "#4d3038"]);
 
       box(-0.45, 0.45, 0.80, 1.77, z + 1.6, z + 3.42,
         { side: "#3b3931", rear: "#37352d", top: "#575144" });
@@ -246,35 +281,38 @@
         { side: "#a8814d", rear: "#64492f", top: "#dbb674" });
       panel(-0.136, 1.98, 2.147, z + 7.38, z + 7.50, "#e1bd77");
 
-      box(-0.6, 0.6, 0.89, 2.65, z + 0.1, z + 2.16, { side: "#23665f", rear: "#154347", top: "#548274" });
-      panel(-0.603, 1.03, 1.12, z + 0.13, z + 2.11, "#ca6f44");
-      panel(-0.606, 1.12, 1.16, z + 0.13, z + 2.11, "#edbd67");
-      panel(-0.606, 1.62, 2.47, z + 0.49, z + 1.82, "#a88a60");
-      panel(-0.611, 1.69, 2.40, z + 0.55, z + 1.75, "#152d35");
-      panel(-0.616, 1.72, 2.37, z + 0.6, z + 0.87, "#88775a");
-      shape([
-        [-0.617, 2.36, z + 0.9], [-0.617, 2.36, z + 1.39],
-        [-0.617, 1.75, z + 1.61], [-0.617, 1.75, z + 1.45],
-      ], "#c9aa7861");
-      panel(-0.619, 1.68, 2.42, z + 1.13, z + 1.195, "#91764f");
-      shape([
-        [-0.33, 1.59, z + 0.091], [0.33, 1.59, z + 0.091],
-        [0.33, 2.49, z + 0.091], [-0.33, 2.49, z + 0.091],
-      ], "#a28055");
-      shape([
-        [-0.265, 1.66, z + 0.086], [0.265, 1.66, z + 0.086],
-        [0.265, 2.42, z + 0.086], [-0.265, 2.42, z + 0.086],
-      ], "#152d35");
-      stroke([[0.012, 1.67, z + 0.078], [0.012, 2.44, z + 0.078]], "#856e4b", 0.06);
-      stroke([[-0.505, 1.11, z + 0.076], [-0.505, 1.91, z + 0.076]], "#c0a67e", 0.05);
-      stroke([[0.5, 1.11, z + 0.074], [0.50, 1.91, z + 0.074]], "#a48a65", 0.05);
-      for (const step of [0.40, 0.62, 0.86]) {
-        box(-0.72, -0.42, step, step + 0.074, z + 0.23, z + 0.68,
-          { side: "#403c31", rear: "#5c4a38", top: "#a58660" });
+      // The driving wheels and connecting rod sit outside the near frame.
+      for (let i = drivingWheels.length - 1; i >= 0; --i) {
+        wheel(-0.564, drivingWheels[i], 0.53, trainTravel / 0.53, false);
       }
-      archRoof(z - 0.02, z + 2.32, 0.69, 2.68, 0.22,
-        ["#663437", "#935047", "#aa6251", "#84453d", "#61383c", "#4d3038"]);
       rod(drivingWheels, 0.53);
+      const [cx, cy] = point(0, 1.67, z + 7.40);
+      const radius = Math.abs(point(0.43, 1.67, z + 7.4)[0] - cx);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(radius, radius * 0.86);
+      function ring(x, y, r, fill) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, tau);
+        ctx.fill();
+      }
+      ring(0, 0, 1.02, "#181c1b");
+      ring(0, 0, 0.94, "#d7a353");
+      ring(0, 0, 0.88, "#423729");
+      const door = ctx.createLinearGradient(-0.45, -0.85, 0, 0.7);
+      door.addColorStop(0, "#827456");
+      door.addColorStop(0.4, "#3c4341");
+      door.addColorStop(1, "#181d1c");
+      ring(0, 0, 0.81, door);
+      for (let i = 0; i < 12; i++) ring(Math.cos(i * tau / 12) * 0.72, Math.sin(i * tau / 12) * 0.72, 0.038, "#cca568");
+      ring(0, 0, 0.32, "#211d18");
+      ring(0, 0, 0.255, "#d49c45");
+      ring(0, 0, 0.15, "#803c25");
+      ring(0, -1.07, 0.29, "#312922");
+      ring(0, -1.07, 0.225, "#f3b152");
+      ring(0, -1.07, 0.16, "#fff6bf");
+      ctx.restore();
     }
 
 
@@ -343,10 +381,10 @@
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     underTrain();
-    smoke();
-    locomotive();
-    fuelCar();
     passengerCar();
+    fuelCar();
+    locomotive();
+    smoke();
     ctx.restore();
   }
 
