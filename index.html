@@ -3,11 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0; url=./jogo/">
+  <noscript><meta http-equiv="refresh" content="0; url=./jogo/"></noscript>
+  <style>
+    body { margin: 0; background: #10272d; color: #fff5e4; font: 1rem system-ui; display: grid; min-height: 100vh; place-items: center; text-align: center; }
+    a { color: #9be0bd; }
+  </style>
   <link rel="icon" href="./jogo/icons/icon-192.png" sizes="192x192" type="image/png">
   <title>Trilhas de São João</title>
 </head>
 <body>
-  <a href="./jogo/">Jogar Trilhas de São João</a>
+  <main>
+    <p role="status">Conferindo a versão do jogo…</p>
+    <a href="./jogo/">Abrir Trilhas de São João</a>
+  </main>
+  <script>
+    // A direct visit opens the game as usual. Only the update link asks
+    // a fully installed worker to take over while older tabs are open.
+    async function checkUpdate() {
+      if (!new URL(location.href).searchParams.has('atualizar') || !('serviceWorker' in navigator)) return;
+      const reg = await navigator.serviceWorker.getRegistration('./');
+      if (!reg?.active || reg.scope !== new URL('./', location.href).href) return;
+      await reg.update();
+      const worker = reg.installing || reg.waiting;
+      if (!worker) return;
+      await new Promise(resolve => {
+        function checkState() {
+          if (worker.state === 'installed') worker.postMessage({ type: 'APPLY_UPDATE' });
+          if (worker.state === 'activated' || worker.state === 'redundant') resolve();
+        }
+        worker.addEventListener('statechange', checkState);
+        checkState();
+      });
+    }
+
+    function openGame() {
+      location.replace('./jogo/');
+    }
+    // If updates are unavailable, retain access to the previous offline copy.
+    const fallback = setTimeout(openGame, 18000);
+    checkUpdate().catch(() => {}).finally(() => {
+      clearTimeout(fallback);
+      openGame();
+    });
+  </script>
 </body>
 </html>

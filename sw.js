@@ -4,7 +4,7 @@ const scope = new URL(self.registration.scope);
 const launch = new URL('jogo/', scope);
 const entry = new URL('jogo/index.html', scope);
 const cachePrefix = 'trilhas-de-sao-joao:' + scope.pathname + ':';
-const version = '0.7.1';
+const version = '0.7.2';
 const cacheName = cachePrefix + 'v' + version;
 const files = [
   'jogo/index.html',
@@ -49,7 +49,7 @@ self.addEventListener('install', (event) => {
   })());
 });
 
-// A new version waits for existing game tabs to close before replacing their cache.
+// Automatic updates wait for existing tabs. The explicit update link may activate a ready release.
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
@@ -99,6 +99,13 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   const port = event.ports[0];
   const source = event.source?.url;
+  if (event.data?.type === 'APPLY_UPDATE' && source) {
+    const url = new URL(source);
+    if (url.origin === scope.origin && url.pathname === scope.pathname && url.searchParams.has('atualizar')) {
+      event.waitUntil(self.skipWaiting());
+    }
+    return;
+  }
   if (event.data?.type !== 'CHECK_OFFLINE' || !port || !source || !insideScope(new URL(source))) return;
 
   event.waitUntil((async () => {

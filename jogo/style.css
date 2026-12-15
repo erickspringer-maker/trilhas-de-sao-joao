@@ -318,6 +318,8 @@ kbd {
   font-weight: 850;
 }
 
+.notice[data-phase="approach"],
+.notice[data-phase="jump"],
 .notice[data-phase="blocked"] {
   background: var(--blocked);
   color: white;
@@ -325,6 +327,21 @@ kbd {
   box-shadow: 0 2px 5px #1f0c1599;
   font-size: clamp(.8rem, 3.5vw, .94rem);
   font-weight: 850;
+}
+.notice[data-phase="approach"] {
+  background: linear-gradient(115deg, transparent 9px, var(--night) 9px calc(100% - 9px), transparent calc(100% - 9px)),
+    repeating-linear-gradient(115deg, var(--blocked) 0 5px, white 5px 10px);
+  padding-inline: 23px;
+}
+.notice[data-phase="jump"]::before {
+  content: "";
+  display: inline-block;
+  width: 1.12em;
+  height: 1.12em;
+  margin-right: .48em;
+  vertical-align: -.13em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 48%, 81% 66%, 65% 50%, 65% 100%, 35% 100%, 35% 50%, 19% 66%, 0 48%);
 }
 .notice[data-phase="blocked"]::before {
   content: "×";

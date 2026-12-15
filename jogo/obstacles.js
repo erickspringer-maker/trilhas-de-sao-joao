@@ -6,7 +6,7 @@
   const signal = {
     edge: "#141a24", iron: "#34404c", glint: "#89939a", white: "#fffdf4",
     red: "#df1827", darkRed: "#900d23", scarlet: "#ff4939", rim: "#ffd5be",
-    shadow: "#24161c99", umbra: "#160e15cc", wood: "#955138", sun: "#efb882",
+    shadow: "#24161c99", umbra: "#160e15cc", pit: "#060915", slate: "#212b41",
   };
 
   function create(ctx, {
@@ -47,15 +47,89 @@
     }
 
     function crate() {
-      footShadow(28);
-      // Keep the jumpable silhouette low. The lid is solid, with no loose fruit.
-      polygon([[-29, -19], [-25, -26], [25, -26], [29, -19], [29, 0], [-29, 0]], signal.edge);
-      polygon([[-26.5, -19], [-24, -24.5], [24, -24.5], [26.5, -19]], signal.wood);
-      line([[-24, -24.5], [24, -24.5]], signal.sun, 1.3);
-      rectangle(-27, -19, 54, 18, 0.5, signal.wood);
-      line([[-27, -3.5], [27, -3.5]], signal.edge, 1.4);
-      rail(-20.5, 16);
-      verticalSign(-13, -1);
+      // A low, solid barricade, with its jump arrow bolted to the striped beam.
+      footShadow(29);
+      for (const x of [-25, 25]) {
+        rectangle(x - 4.5, -31, 9, 30, 1.2, signal.edge);
+        rectangle(x - 3, -29.5, 6, 26, 0.7, signal.iron);
+        rectangle(x - 2.8, -29.5, 5.6, 4.5, 0.6, signal.scarlet);
+        line([[x - 1.8, -28.4], [x + 1.8, -28.4]], signal.white, 1);
+        rectangle(x - 5.4, -4, 10.8, 4, 0.65, signal.edge);
+      }
+      rectangle(-26, -11, 52, 9, 0.8, signal.darkRed);
+      rail(-26, 21);
+      ctx.save();
+      ctx.translate(0, -17);
+      ctx.scale(1.05, 1.53);
+      verticalSign(0, -1);
+      ctx.restore();
+      for (const x of [-26.5, 26.5]) bolt(x, -15);
+    }
+
+    // Both lips follow the track perspective. The warning paint sits outside
+    // the opening so the departure and landing edges stay at their true depths.
+    function gapLip(left, right, near, far) {
+      const stripe = (right - left) / 4;
+      trackFace(left, right, near, far, 0, 0, signal.red);
+      for (let i = 0; i < 4; i++) {
+        const x = left + i * stripe;
+        polygon([project(x, near), project(x + stripe * 0.45, far),
+          project(x + stripe, far), project(x + stripe * 0.55, near)], signal.white);
+      }
+      const size = Math.max(0.6, meter() * project(left, near)[2] * 0.035);
+      line([project(left, near), project(right, near)], signal.edge, size);
+      line([project(left, far), project(right, far)], signal.edge, size);
+    }
+
+    function gap(item, distance) {
+      const entry = item.z - distance;
+      const far = entry + item.length;
+      const near = Math.max(-4.39, entry);
+      if (far <= near) return;
+      const [left, right] = laneLimits(item, 0.026);
+      const pit = -item.height;
+      const rim = [project(left, near), project(right, near), project(right, far), project(left, far)];
+      const width = rim[1][0] - rim[0][0];
+      polygon(rim, signal.pit);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(rim[0][0], rim[0][1]);
+      for (let i = 1; i < rim.length; i++) ctx.lineTo(rim[i][0], rim[i][1]);
+      ctx.closePath();
+      ctx.clip();
+      // Cold, stepped rock and a dark floor break the warm cobblestone pattern.
+      sidePanel(left, near, far, pit, 0, signal.slate);
+      sidePanel(right, near, far, pit, 0, signal.edge);
+      panel(left, right, far, pit, 0, signal.iron);
+      panel(left, right, far, pit, pit * 0.43, signal.slate);
+      panel(left, right, far, pit, pit * 0.77, signal.edge);
+      for (const offset of [0.18, 0.52, 0.79]) {
+        const side = left + (right - left) * offset;
+        line([project(side, far), project(side - 0.025, far, pit * 0.43)], signal.edge, width * 0.018);
+      }
+      trackFace(left, right, near, far, pit, pit, signal.pit);
+      ctx.restore();
+
+      // Side curbs connect both striped lips and keep the void visible from afar.
+      for (const side of [left, right - 0.055]) {
+        trackFace(side, side + 0.055, near, far, 0, 0, signal.red);
+        for (let i = 0; i < 4; i++) {
+          const from = entry + i * item.length / 4;
+          const to = from + item.length / 8;
+          if (to > near) trackFace(side, side + 0.055, Math.max(near, from), to, 0, 0, signal.white);
+        }
+      }
+      gapLip(left, right, far, far + 0.54);
+      if (entry < -3.45) return;
+      gapLip(left, right, entry - 0.52, entry);
+      // Paint the arrow on the approach, never floating over the pit like a pickup.
+      if (entry < -1.9) return;
+      const mark = (dx, dz) => project(item.lane + dx, entry - dz);
+      polygon([mark(-0.31, 0.52), mark(0.31, 0.52), mark(0.31, 1.83),
+        mark(0.23, 2.02), mark(-0.23, 2.02), mark(-0.31, 1.83)], signal.edge);
+      polygon([mark(0, 0.64), mark(0.24, 1.25), mark(0.17, 1.48), mark(0.07, 1.25),
+        mark(0.07, 1.85), mark(-0.07, 1.85), mark(-0.07, 1.25),
+        mark(-0.17, 1.48), mark(-0.24, 1.25)], signal.white);
     }
 
     function lateralArrow(x, direction, span) {
@@ -179,7 +253,7 @@
       ctx.restore();
     }
 
-    return { crate, barrier, arch };
+    return { crate, barrier, arch, gap };
   }
 
   globalThis.TrilhasObstacles = Object.freeze({ create });

@@ -1013,57 +1013,6 @@
       return [item.lane - 0.5 + inset, item.lane + 0.5 - inset];
     }
 
-    function gap(item, distance) {
-      const entry = item.z - distance;
-      const near = Math.max(-4.39, entry);
-      const far = entry + item.length;
-      if (far <= near) return;
-      const [left, right] = laneLimits(item, 0.026);
-      const pit = -item.height;
-      const rim = [project(left, near), project(right, near), project(right, far), project(left, far)];
-      polygon(rim, "#342c24");
-
-      // Keep every face of the excavation inside the footprint of the missing stones.
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(...rim[0].slice(0, 2));
-      for (const [x, y] of rim.slice(1)) ctx.lineTo(x, y);
-      ctx.closePath();
-      ctx.clip();
-      trackFace(left, right, near, far, pit, pit, "#4b4234");
-      polygon([project(left, near), project(left, far), project(left, far, pit), project(left, near, pit)], "#6e5842");
-      polygon([project(right, near), project(right, far), project(right, far, pit), project(right, near, pit)], "#413629");
-      panel(left, right, far, pit, 0, "#644f3e");
-      for (const stratum of [0.25, 0.48, 0.74]) {
-        const altitude = pit * stratum;
-        line([
-          project(left, far, altitude),
-          project(left + 0.27, far, altitude + stratum * 0.04),
-          project(right - 0.31, far, altitude - stratum * 0.06),
-          project(right, far, altitude + stratum * 0.02),
-        ], stratum > 0.5 ? "#b48e6469" : "#211e1a84", 1);
-      }
-      for (let index = 0; index < 5; index += 1) {
-        const salt = item.z * 0.13 + index * 37.6;
-        const point = left + 0.10 + (right - left - 0.20) * noise(salt);
-        const depth = Math.max(near, entry + item.length * (0.17 + noise(salt + 2) * 0.68));
-        const [x, y, scale] = project(point, depth, pit + 0.03);
-        ellipse(x, y, meter * scale * 0.12, meter * scale * 0.031, index % 2 ? "#7a6251" : "#2b2721", 0.15);
-      }
-      if (entry >= -4.39) {
-        trackFace(left, right, near, Math.min(far, near + item.length * 0.40), 0, pit * 0.35, "#201a155e");
-      }
-      ctx.restore();
-
-      line([project(left, near), project(left, far), project(right, far), project(right, near)], "#d9a878", 1.40);
-      if (entry >= -4.37) {
-        trackFace(left, right, Math.max(-4.39, entry - 0.31), entry, 0.017, 0.017, "#766351");
-        line([project(left, entry, 0.02), project(right, entry, 0.02)], "#f0b96d", 1.5);
-      }
-      trackFace(left, right, far, far + 0.29, 0.016, 0.016, "#9f805e");
-      line([project(left, far, 0.025), project(right, far, 0.025)], "#efd4a2", 1.15);
-    }
-
     function deckPiece(left, right, near, far, h1, h2, colors) {
       polygon([project(left, near), project(left, far), project(left, far, h2), project(left, near, h1)], colors.side);
       polygon([project(right, near), project(right, far), project(right, far, h2), project(right, near, h1)], colors.shade);
@@ -1470,7 +1419,7 @@
         .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : 72))
         .sort((a, b) => b.z - a.z);
       for (const item of visible) {
-        if (item.kind === "gap") gap(item, distance);
+        if (item.kind === "gap") obstacles.gap(item, distance);
         if (item.kind === "ramp") ramp(item, distance);
         if (item.kind === "platform") platform(item, distance);
       }
