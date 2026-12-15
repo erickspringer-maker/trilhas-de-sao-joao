@@ -264,6 +264,14 @@
     }
 
     const cues = {
+      shield(when) {
+        [523, 784, 1047].forEach((note, i) => pluck(effects, when + i * 0.065, note, 0.09, 0.33));
+      },
+      smash(when) {
+        breath(effects, when, { frequency: 1470, endFrequency: 210, duration: 0.17, level: 0.21 });
+        tone(effects, when, { pitch: 190, endPitch: 58, duration: 0.12, level: 0.08 });
+        pluck(effects, when + 0.055, 784, 0.065, 0.18);
+      },
       jump(when) {
         breath(effects, when, { frequency: 820, endFrequency: 1710, duration: 0.14, level: 0.18 });
         tone(effects, when, { pitch: 224, endPitch: 540, duration: 0.15, level: 0.055 });

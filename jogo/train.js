@@ -22,16 +22,25 @@
     return vapour;
   }
 
-  function draw(ctx, { project, distance, reducedMotion }) {
-    // The locomotive faces the runner's camera, reversing with the carriages ahead.
-    const separation = reducedMotion ? 8.2 : 8.6 + 4.65 * Math.cos(distance / 32 + 1.16);
-    const trainTravel = distance + separation;
+  // Front approaches the runner. The side rail is fixed in the same world as
+  // the sleepers, so relative travel includes BOTH the runner and the engine.
+  function position(distance, reducedMotion = false) {
+    const travel = distance * (reducedMotion ? 0.12 : 0.42);
+    const separation = 67 - ((distance + travel + 43) % 111 + 111) % 111;
+    return { separation, travel };
+  }
+
+  function draw(ctx, { project, distance, reducedMotion, night = 0 }) {
+    const { separation, travel } = position(distance, reducedMotion);
+    if (separation < -24) return;
+    const trainTravel = -travel;
     const engine = 0;
     const tender = -3.88;
     const wagon = -9.70;
 
     function point(side, height, depth) {
-      return project(trackCenter + side, separation + 8.3 - depth, height);
+      // Points past the camera are already beyond the right edge of the canvas.
+      return project(trackCenter + side, Math.max(-4.2, separation + 8.3 - depth), height);
     }
 
     function shape(vertices, color) {
@@ -173,21 +182,21 @@
     }
 
     function smoke() {
-      const emission = reducedMotion ? 1.5 : trainTravel / 2.16;
+      const emission = reducedMotion ? 1.5 : travel / 1.45 + 45;
       const chimney = engine + 6.69;
       for (let puff = 6; puff >= 0; puff -= 1) {
         const age = (emission % 1 + puff) / 7;
         const variation = Math.sin((Math.floor(emission) - puff) * 2.835);
         const side = 0.02 + age * 0.25 + variation * age * 0.17;
         const h = 3.18 + 2.42 * age + Math.sin(age * 7) * 0.17;
-        const depth = chimney + age * 2.6;
+        const depth = chimney - age * 5.3;
         const [x, y] = point(side, h, depth);
         const radius = 0.095 + age * 0.4;
         const rx = Math.max(0.1, Math.abs(point(side + radius, h, depth)[0] - x));
         const ry = Math.max(0.1, Math.abs(point(side, h + radius * 1.8, depth)[1] - y));
         const opacity = (1 - age) * 0.65;
         ctx.save();
-        ctx.globalAlpha = opacity;
+        ctx.globalAlpha *= opacity;
         ctx.translate(x, y);
         ctx.rotate(-0.21 + variation * 0.19);
         ctx.scale(rx, ry);
@@ -312,6 +321,14 @@
       ring(0, -1.07, 0.29, "#312922");
       ring(0, -1.07, 0.225, "#f3b152");
       ring(0, -1.07, 0.16, "#fff6bf");
+      if (night > 0.01) {
+        const glow = ctx.createRadialGradient(0, -1.07, 0.1, 0, -1.07, 1.6);
+        glow.addColorStop(0, "#fff7d4");
+        glow.addColorStop(0.35, "#ffbe5c87");
+        glow.addColorStop(1, "#ffb74b00");
+        ctx.globalAlpha *= night;
+        ring(0, -1.07, 1.6, glow);
+      }
       ctx.restore();
     }
 
@@ -356,6 +373,12 @@
         const far = near + 0.57;
         panel(-0.574, 1.40, 2.20, near - 0.043, far + 0.047, "#86513a");
         panel(-0.579, 1.46, 2.14, near, far, "#244d62");
+        if (night > 0.01) {
+          ctx.save();
+          ctx.globalAlpha *= night;
+          panel(-0.579, 1.46, 2.14, near, far, "#ffcf72");
+          ctx.restore();
+        }
         shape([[-0.584, 2.095, near + 0.06], [-0.584, 2.095, near + 0.24],
           [-0.584, 1.49, far - 0.06], [-0.584, 1.49, far - 0.17]], "#aadad9a0");
         panel(-0.587, 1.44, 2.15, near + 0.257, near + 0.305, "#bf9569");
@@ -380,6 +403,7 @@
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.globalAlpha *= Math.min(1, (67 - separation) / 15);
     underTrain();
     passengerCar();
     fuelCar();
@@ -388,5 +412,5 @@
     ctx.restore();
   }
 
-  globalThis.TrilhasTrain = Object.freeze({ draw, trackCenter });
+  globalThis.TrilhasTrain = Object.freeze({ draw, trackCenter, position });
 })();

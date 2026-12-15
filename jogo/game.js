@@ -15,6 +15,10 @@
   const nuggetCount = byId("nugget-count");
   const diamondCount = byId("diamond-count");
   const district = byId("district");
+  const locationBadge = byId("location");
+  const shieldHud = byId("shield-hud");
+  const shieldLabel = byId("shield-label");
+  const shieldClock = byId("shield-clock");
   const ticketProgress = byId("ticket-progress");
   const cardBonus = byId("card-bonus");
   const soundButton = byId("sound-button");
@@ -124,6 +128,22 @@
       announcement.textContent = place.name + ". " + place.subtitle;
     }
 
+    const protectedNow = run.shieldCharges > 0;
+    if (shieldHud.hidden === protectedNow) {
+      shieldHud.hidden = !protectedNow;
+      locationBadge.hidden = protectedNow;
+    }
+    if (protectedNow) {
+      const label = "Escudo ×" + run.shieldCharges;
+      const time = Math.ceil(run.shieldTime) + " s";
+      if (shieldLabel.textContent !== label) shieldLabel.textContent = label;
+      if (shieldClock.textContent !== time) {
+        shieldClock.textContent = time;
+        shieldHud.dataset.last = String(run.shieldTime <= 2);
+      }
+    }
+    if (run.effect === "shield") announcement.textContent = "Escudo ativo. Dois impactos ou sete segundos.";
+    if (run.effect === "smash") announcement.textContent = protectedNow ? "Um impacto restante." : "Escudo esgotado.";
     const progress = "Bilhetes " + run.stamps.length + "/3";
     if (ticketProgress.textContent !== progress) ticketProgress.textContent = progress;
     if (run.event === "card") {
@@ -158,8 +178,13 @@
       const seconds = (item.z - run.distance) / run.speed;
       if (seconds > 1.35) break;
       if (seconds <= 0 || item.lane !== run.lane) continue;
+      if (item.kind === "shield") return showNotice("Escudo à frente", "shield");
       const hint = obstacleHints[item.kind];
       if (hint) {
+        if (run.shieldCharges && seconds + 0.12 < run.shieldTime &&
+            (item.kind === "barrier" || item.kind === "crate" || item.kind === "arch")) {
+          return showNotice("Escudo ativo", "shield");
+        }
         if (seconds > hint.start) return showNotice(hint.preview, hint.phase === "jump" ? "approach" : hint.phase);
         const vertical = item.kind !== "barrier";
         if (seconds < hint.end || (vertical && run.jumpTime !== null)
@@ -230,6 +255,7 @@
     if (run.footContact === "landing") landingAt = now;
     sound.update(run, dt);
     if (run.triggeredAction) sound.play(run.triggeredAction);
+    if (run.effect) sound.play(run.effect);
 
     if (run.ended) {
       recordResult();

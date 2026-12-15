@@ -105,6 +105,9 @@
     const miningPanorama = loadPanorama("visual/serra-do-lenheiro.webp");
     const materialAtlas = loadPanorama("visual/pedras-e-materiais.webp");
     const animation = globalThis.TrilhasAnimation.create(ctx, loadPanorama);
+    const relics = globalThis.TrilhasRelics.create(ctx, { polygon, line, ellipse, rectangle });
+    const daylight = globalThis.TrilhasDaylight.create(ctx);
+    let night = 0;
     const vegetation = globalThis.TrilhasVegetation.create(ctx);
     const symbols = {};
     for (const [kind, icon] of [["station", "train"], ["town", "town"], ["mine", "mine"]]) {
@@ -345,6 +348,12 @@
       panel(left, right, depth - 0.006, bottom, top, accent);
       panel(left + 0.026, right - 0.026, depth - 0.008, bottom + 0.05, top - 0.054, "#213635");
       panel(left + 0.034, right - 0.034, depth - 0.011, bottom + (top - bottom) * 0.55, top - 0.065, "#577671");
+      if (night) {
+        ctx.save();
+        ctx.globalAlpha = night;
+        panel(left + 0.026, right - 0.026, depth - 0.011, bottom + 0.05, top - 0.054, "#ffda89");
+        ctx.restore();
+      }
       panel((left + right) * 0.5 - 0.009, (left + right) * 0.5 + 0.009, depth - 0.014, bottom + 0.028, top - 0.039, accent);
       panel(left + 0.021, right - 0.021, depth - 0.014, bottom + (top - bottom) * 0.53, bottom + (top - bottom) * 0.57, accent);
       panel(left - 0.049, right + 0.045, depth - 0.023, bottom - 0.057, bottom + 0.011, "#d3b491");
@@ -561,6 +570,12 @@
       if (near > 24) return;
       sidePanel(side + 0.021, near + 0.067, far - 0.067, floor + tall * 0.51, top - 0.107, "#557269");
       sidePanel(side + 0.022, near + 0.08, far - 0.08, floor + tall * 0.55, top - 0.128, "#77988c50");
+      if (night) {
+        ctx.save();
+        ctx.globalAlpha = night;
+        sidePanel(side + 0.023, near + 0.05, far - 0.052, floor + 0.043, top - 0.075, "#ffcb6d");
+        ctx.restore();
+      }
       sidePanel(side + 0.024, middle - 0.032, middle + 0.033, floor + 0.022, top - 0.057, accent);
       sidePanel(side + 0.025, near + 0.022, far - 0.026, floor + tall * 0.50, floor + tall * 0.56, accent);
       if (shuttered) {
@@ -762,7 +777,8 @@
         const s = meter * scale;
         line([project(side + 0.015, lampDepth, 2.62), [x - s * 0.07, y - s * 0.13], [x, y - s * 0.12]], "#40382d", Math.max(0.65, s * 0.026));
         polygon([[x - s * 0.072, y - s * 0.07], [x + s * 0.065, y - s * 0.07], [x + s * 0.05, y + s * 0.066], [x - s * 0.043, y + s * 0.066]], "#3d3429");
-        ellipse(x, y, s * 0.030, s * 0.046, "#e6b166");
+        daylight.glow(x, y, s * 0.83, "#ffc365", night);
+        ellipse(x, y, s * 0.041, s * 0.052, night > 0.2 ? "#fffbd6" : "#e6b166");
       }
       eaves(side, outer, near, far, top, pitch, lot);
       flowerPot(side + 0.08, rawNear + span * 0.27, lot);
@@ -957,15 +973,12 @@
     }
 
     function collectible(item) {
-      return item.kind === "ticket" || item.kind === "nugget" || item.kind === "diamond";
+      return item.kind === "shield" || item.kind === "ticket" || item.kind === "nugget" || item.kind === "diamond";
     }
 
-    function treasure(kind, phase, reducedMotion) {
-      const diamond = kind === "diamond";
-      ellipse(0, 1.3, diamond ? 7.9 : 8.8, 2.75, "#231d2166");
-      const hover = reducedMotion ? 0 : Math.sin(phase) * 1.9;
-      ctx.translate(0, (diamond ? -20 : -15) + hover);
-      if (diamond) {
+    function diamond(phase, reducedMotion) {
+      ellipse(0, 1.3, 7.9, 2.75, "#231d2166");
+      ctx.translate(0, -20 + (reducedMotion ? 0 : Math.sin(phase) * 1.9));
         polygon([[-15, -4], [-9, -12], [9, -12], [15, -4], [0, 13]], "#182d49");
         polygon([[-12.8, -4.2], [-8.1, -10.3], [8.2, -10.3], [12.9, -4.2], [0, 10.6]], "#3086b6");
         polygon([[-12.8, -4.2], [-3.5, -2.7], [0, 10.6]], "#64c5ee");
@@ -975,23 +988,11 @@
         polygon([[-3.9, -10.3], [4.8, -10.3], [4.3, -2.7], [-3.5, -2.7]], "#e0fff4");
         polygon([[4.8, -10.3], [8.2, -10.3], [12.9, -4.2], [4.3, -2.7]], "#64cee7");
         line([[-8, -10.4], [4.4, -10.4]], "#f1ffff", 0.85);
-      } else {
-        ctx.rotate(reducedMotion ? -0.08 : -0.08 + Math.cos(phase) * 0.11);
-        polygon([[-13, -1], [-8.2, -8.5], [-2, -9.8], [1.8, -12], [8.8, -9.2], [11.7, -4],
-          [12.9, 1.8], [7.8, 6.4], [-1.6, 8], [-11.4, 4.8]], "#58311e");
-        polygon([[-11.4, -1], [-7.3, -7.4], [2.1, -10.2], [7.6, -8.2], [10.3, -3.6],
-          [11, 1.5], [6.7, 4.7], [-1.5, 6.4], [-10, 3.9]], "#c1792b");
-        polygon([[-11.4, -1], [-7.3, -7.4], [-2, -8.7], [-3.4, -1.9], [-7.2, 1.2]], "#f6bc55");
-        polygon([[-3.4, -1.9], [-2, -8.7], [2.1, -10.2], [7.6, -8.2], [5.7, -4.1], [0.5, -1.3]], "#ffe088");
-        polygon([[-7.2, 1.2], [-3.4, -1.9], [0.5, -1.3], [5.7, -4.1], [6.9, 0.5], [2.6, 3.5], [-1.8, 4.2]], "#e79b30");
-        polygon([[6.9, 0.5], [10.3, -3.6], [11, 1.5], [6.7, 4.7], [2.6, 3.5]], "#a85322");
-        line([[-5.6, -6.8], [-2.9, -7.5], [0.3, -7.9]], "#fff4be", 1.05);
-      }
       const gleam = Math.max(0, 1 - Math.abs(Math.sin(phase * 0.51)) * 10);
       if (!reducedMotion && gleam > 0.15) {
         ctx.globalAlpha *= gleam * 0.82;
-        const x = diamond ? 7.5 : -3.7;
-        const y = diamond ? -10.2 : -8;
+        const x = 7.5;
+        const y = -10.2;
         const span = 2.3 + 2.1 * gleam;
         polygon([[x - span, y], [x - 0.8, y - 0.7], [x, y - span], [x + 0.8, y - 0.7],
           [x + span, y], [x + 0.8, y + 0.7], [x, y + span], [x - 0.8, y + 0.7]], "#fffdf0");
@@ -1133,8 +1134,12 @@
       ctx.scale(solid ? lane * factor / 64 : s, s);
       if (item.kind === "ticket") {
         ticket(item.ticket, (reducedMotion ? 0 : distance * 0.6) + item.z * 0.25);
-      } else if (item.kind === "nugget" || item.kind === "diamond") {
-        treasure(item.kind, seconds * 4.1 + item.z * 0.47, reducedMotion);
+      } else if (item.kind === "nugget") {
+        relics.gold(seconds * 4.1 + item.z * 0.47, reducedMotion);
+      } else if (item.kind === "diamond") {
+        diamond(seconds * 4.1 + item.z * 0.47, reducedMotion);
+      } else if (item.kind === "shield") {
+        relics.shield(seconds * 3.2, reducedMotion);
       } else if (item.kind === "crate") {
         obstacles.crate();
       } else {
@@ -1305,7 +1310,7 @@
       ctx.restore();
     }
 
-    function player(run, landing, catchProgress, reducedMotion) {
+    function player(run, landing, catchProgress, reducedMotion, seconds) {
       const elevation = run.elevation ?? 0;
       const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
       // Elevation and clearance can change abruptly at an edge. Their sum stays continuous.
@@ -1328,6 +1333,7 @@
       const lean = run.lean * (reducedMotion ? 0.043 : 0.103) * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
       ctx.save();
       ctx.translate(x, y);
+      if (run.shieldCharges > 0) relics.aura(size, crouching, seconds, reducedMotion);
       const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion);
       ctx.restore();
       if (rendered) return;
@@ -1402,8 +1408,11 @@
         cameraShift: cameraTravel,
         district: globalThis.TrilhasSim.districtAt(distance),
       };
+      const light = globalThis.TrilhasDaylight.phase(distance);
+      night = light.night;
       landscape(distance, blend);
       skyLife?.(environment);
+      daylight.sky(environment, light);
       sceneryFloor(blend);
       if (blend < 0.5 && !panorama?.naturalWidth) church();
       trackBed(distance);
@@ -1411,7 +1420,8 @@
       vergeGrowth(distance, blend > 0.5);
       sceneryFx?.(environment);
       roadside(distance);
-      globalThis.TrilhasTrain?.draw(ctx, { project, distance, reducedMotion });
+      daylight.street(width, height, light);
+      globalThis.TrilhasTrain?.draw(ctx, { project, distance, reducedMotion, night });
       fence(distance);
       jumpEffects(run, landing, catchProgress, reducedMotion);
 
@@ -1445,7 +1455,14 @@
         }
       }
       wolf(run, catchProgress, reducedMotion);
-      player(run, landing, catchProgress, reducedMotion);
+      player(run, landing, catchProgress, reducedMotion, seconds);
+      if (run.impact) {
+        const [x, y] = project(run.impact.x, 0, run.elevation);
+        ctx.save();
+        ctx.translate(x, y);
+        relics.burst(Math.min(width * 0.469, height * 0.232), run.impact.age / 0.48, reducedMotion, run.impact.kind);
+        ctx.restore();
+      }
       for (const item of visible) {
         if (!walkable(item) && !wagonCollectibles.has(item) && item.z < distance && item.z > distance - 3.45) {
           entity(item, run, seconds, reducedMotion);

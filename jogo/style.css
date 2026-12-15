@@ -239,6 +239,23 @@ kbd {
   font-weight: 775;
   letter-spacing: .03em;
 }
+.shield-hud {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #f4fff9;
+  background: #073834;
+  border-radius: 8px;
+  border: 1px solid var(--jade);
+  font-size: .77rem;
+  font-weight: 800;
+  padding: 5px 9px;
+  min-height: 33px;
+  font-variant-numeric: tabular-nums;
+}
+.shield-hud svg { width: 21px; height: 21px; }
+#shield-clock { color: var(--jade); border-left: 1px solid var(--edge); padding-left: 7px; }
+.shield-hud[data-last="true"] #shield-clock { color: var(--gold); }
 .location-mark { width: 8px; height: 8px; flex: none; border: 2px solid var(--jade); transform: rotate(45deg); }
 .icon-button {
   display: inline-grid;
@@ -311,6 +328,7 @@ kbd {
   transform: translateX(-50%);
   pointer-events: none;
 }
+.notice[data-phase="shield"] { background: #00604a; border-color: var(--jade); color: white; }
 .notice[data-phase="act"] {
   color: var(--night);
   background: var(--gold);

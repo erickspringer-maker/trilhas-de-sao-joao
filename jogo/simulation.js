@@ -10,6 +10,8 @@
   ]);
 
   const MAX_SPEED = 27;
+  const SHIELD_SECONDS = 7;
+  const SHIELD_CHARGES = 2;
   const MAX_SUBSTEP = 1 / 120;
   const CYCLE = Math.PI * 2;
   const BUFFER_SECONDS = 0.09;
@@ -38,7 +40,7 @@
     { z: 79, kind: "barrier", lane: -1 },
     { z: 98, kind: "ticket", lane: 0, ticket: "mine", elevation: WAGON_ROOF.height },
     { z: 98, kind: "ticket", lane: 1, ticket: "mine" },
-    { z: 117, kind: "barrier", lane: -1 },
+    { z: 117, kind: "crate", lane: -1 },
     { z: 125, kind: "crate", lane: 0 },
     { z: 130, kind: "ticket", lane: 1, ticket: "station" },
     { z: 137, lane: -1, ...WAGON_INSIDE },
@@ -51,6 +53,10 @@
     { z: 198, kind: "ticket", lane: 0, ticket: "station", elevation: RAMP.height },
     { z: 224, lane: 1, ...PLATFORM },
     { z: 229.5, kind: "ticket", lane: 1, ticket: "town", elevation: PLATFORM.height },
+    { z: 246, kind: "shield", lane: 0 },
+    { z: 263, kind: "barrier", lane: 0 },
+    { z: 287, kind: "crate", lane: 0 },
+    { z: 287, kind: "barrier", lane: 1 },
   ];
 
   const OPENING_TREASURES = [
@@ -64,6 +70,8 @@
     { lane: 0, positions: [142, 146, 151, 155, 159, 163, 169, 174] },
     { lane: 0, elevation: RAMP.height, positions: [194, 196, 201, 203] },
     { lane: 1, elevation: PLATFORM.height, positions: [226.7, 232] },
+    { lane: 0, positions: [251, 255, 259, 269, 276, 281, 293] },
+    { lane: -1, positions: [258, 265, 272, 279, 286, 293] },
   ];
   const byDistance = (a, b) => a.z - b.z;
 
@@ -102,75 +110,122 @@
     else append(run, { z, lane, ...(choice < 0.80 ? ARCH : GAP) });
   }
 
+  // Alongside a raised track a lane change may hit the train or the ramp.
+  // Require a vertical action instead, with no two consecutive jumps in this lane.
+  function appendSideObstacle(run, z, lane, previous) {
+    const choice = random(run);
+    const duck = previous ? previous !== "arch" : choice < 0.34;
+    const obstacle = duck ? ARCH : choice < (previous ? 0.5 : 0.67) ? { kind: "crate" } : GAP;
+    append(run, { z, lane, ...obstacle });
+    return obstacle.kind;
+  }
+
+  // Lengths are in metres. The path along the ground never requires a shield.
+  // Pace saturates at 1 km, but rows continue tightening up to 4 km.
+  function difficultyAt(z) {
+    const early = Math.min(1, Math.max(0, (z - 300) / 950));
+    const late = Math.min(1, Math.max(0, (z - 1250) / 2750));
+    return 0.64 * early + 0.36 * late;
+  }
+
+  function chooseLane(run, intensity) {
+    let lane = LANES[Math.floor(random(run) * 3)];
+    if (lane === run.lastLane && random(run) < 0.35 + 0.65 * intensity) {
+      lane = lane === 0 ? (random(run) < 0.5 ? -1 : 1) : 0;
+    }
+    return lane;
+  }
+
   function appendRows(run) {
     const previousCount = run.entities.length;
     while (run.nextRow < run.distance + VIEW_DISTANCE) {
       const z = run.nextRow;
-      const safeLane = LANES[Math.floor(random(run) * LANES.length)];
+      const intensity = difficultyAt(z);
+      const safeLane = chooseLane(run, intensity);
       const otherLanes = LANES.filter((lane) => lane !== safeLane);
       if (random(run) < 0.5) otherLanes.reverse();
+      // When a pair is called for, close the previous route first.
+      if (otherLanes[1] === run.lastLane) otherLanes.reverse();
+      run.lastLane = safeLane;
 
       const ticket = STAMP_TYPES[run.nextStamp];
       const pattern = random(run);
       const diamondInterval = districtAt(z) === 2 ? 4 : 6;
       const diamondRow = run.generatedRows % diamondInterval === 2;
-      if (pattern < 0.16) {
-        const wagon = pattern < 0.08
+      const wagonChance = 0.15 - intensity * 0.085;
+      const rampChance = wagonChance + 0.13 - intensity * 0.08;
+      const rowStart = run.entities.length;
+      if (pattern < wagonChance) {
+        const wagon = pattern < wagonChance / 2
           ? (random(run) < 0.35 ? { ...WAGON_ROOF, length: 56.5, cars: 3 } : WAGON_ROOF)
           : WAGON_INSIDE;
         const middle = z + wagon.ascent + (wagon.length - wagon.ascent - wagon.descent) * 0.55;
         append(run, { z, lane: safeLane, ...wagon });
-        appendObstacle(run, z + 6, otherLanes[0]);
+        const first = appendSideObstacle(run, z + 6, otherLanes[0]);
+        if (intensity > 0.25) {
+          const second = appendSideObstacle(run, middle, otherLanes[0], first);
+          if (intensity > 0.7) appendSideObstacle(run, z + wagon.length - 3, otherLanes[0], second);
+        }
         append(run, { z: middle, kind: "ticket", lane: safeLane, ticket, elevation: wagon.height });
         append(run, { z: middle, kind: "ticket", lane: otherLanes[1], ticket });
         const deckLength = wagon.length - wagon.ascent - wagon.descent;
-        const deckPositions = [0.13, 0.26, 0.39, 0.67, 0.79, 0.91]
-          .map((fraction) => wagon.ascent + deckLength * fraction);
         appendTrail(run, {
-          lane: safeLane, base: z, positions: deckPositions, elevation: wagon.height,
+          lane: safeLane, base: z, positions: [0.13, 0.26, 0.39, 0.67, 0.79, 0.91]
+            .map(f => wagon.ascent + deckLength * f), elevation: wagon.height,
           diamondIndex: diamondRow ? 4 : -1,
         });
         appendTrail(run, {
           lane: otherLanes[1], base: z,
           positions: [wagon.ascent + 2, wagon.ascent + 5, middle - z - 2.6, middle - z + 3.2, middle - z + 6.4],
         });
-        run.nextRow += wagon.length + 15 + random(run) * 10;
-      } else if (pattern < 0.30) {
+        run.nextRow += wagon.length + 15 + random(run) * 6;
+      } else if (pattern < rampChance) {
         append(run, { z, lane: safeLane, ...RAMP });
-        appendObstacle(run, z + 3, otherLanes[0]);
+        const first = appendSideObstacle(run, z + 3, otherLanes[0]);
+        if (intensity > 0.45) appendSideObstacle(run, z + 20, otherLanes[0], first);
         append(run, { z: z + 12, kind: "ticket", lane: safeLane, ticket, elevation: RAMP.height });
         appendTrail(run, {
           lane: safeLane, base: z, positions: [7.9, 10.0, 14.1, 16.2], elevation: RAMP.height,
           diamondIndex: diamondRow ? 2 : -1,
         });
         appendTrail(run, { lane: otherLanes[1], base: z, positions: [5.0, 8.0, 11.5, 15.0] });
-        run.nextRow += 32 + random(run) * 9;
-      } else if (pattern < 0.45) {
+        run.nextRow += RAMP.length + 13 + random(run) * 4;
+      } else if (pattern < rampChance + 0.15 - intensity * 0.07) {
         append(run, { z, lane: otherLanes[0], ...PLATFORM });
         appendObstacle(run, z, otherLanes[1]);
         append(run, { z: z + 5.5, kind: "ticket", lane: otherLanes[0], ticket, elevation: PLATFORM.height });
         append(run, { z: z + 10, kind: "ticket", lane: safeLane, ticket });
-        appendTrail(run, { lane: safeLane, base: z, positions: [2.0, 4.4, 7.0, 13.0] });
         appendTrail(run, {
-          lane: otherLanes[0], base: z, positions: [2.8, 7.1], elevation: PLATFORM.height,
-          diamondIndex: diamondRow ? 1 : -1,
+          lane: safeLane, base: z, positions: [2.0, 4.4, 7.0, 13.0], diamondIndex: diamondRow ? 2 : -1,
         });
-        run.nextRow += 23 + random(run) * 9;
+        appendTrail(run, { lane: otherLanes[0], base: z, positions: [2.8, 3.9], elevation: PLATFORM.height });
+        run.nextRow += 22 + random(run) * 6;
       } else {
-        const doubleRowChance = Math.min(0.61, 0.27 + z / 3200);
-        const obstacleCount = random(run) < doubleRowChance ? 2 : 1;
-        for (let i = 0; i < obstacleCount; i += 1) appendObstacle(run, z, otherLanes[i]);
+        const pair = random(run) < 0.36 + intensity * 0.64;
+        // Mix lateral sequences with rows that can be cleared by jumping/ducking.
+        if (pair && random(run) < 0.5 * intensity) {
+          append(run, { z, lane: otherLanes[0], kind: "barrier" });
+        } else appendObstacle(run, z, otherLanes[0]);
+        if (pair) appendObstacle(run, z, otherLanes[1]);
         append(run, { z: z + 5, kind: "ticket", lane: safeLane, ticket });
-
         appendTrail(run, {
-          lane: safeLane, base: z, positions: [1.4, 3.1, 7.3, 9.8, 12.3],
+          lane: safeLane, base: z, positions: [1.4, 3.1, 7.3, 9.8],
           diamondIndex: diamondRow ? 3 : -1,
         });
-
-        // At top speed this spacing leaves room for a two-lane move after the trail.
-        run.nextRow += 22 + random(run) * 9;
+        // At least 12.3 m after a gap vs 7.72 m for a double move at full speed.
+        run.nextRow += 23 - 7 * intensity + random(run) * (7 - 4 * intensity);
       }
-
+      if (z >= run.nextShield) {
+        // Replace one ground nugget, never a diamond or a ticket.
+        for (let i = rowStart; i < run.entities.length; i++) {
+          const pickup = run.entities[i];
+          if (pickup.kind === "nugget" && !pickup.elevation) {
+            pickup.kind = "shield";
+            run.nextShield = z + 390 + 150 * random(run);
+            break;
+          }
+        }
+      }
       run.nextStamp = (run.nextStamp + 1) % STAMP_TYPES.length;
       run.generatedRows += 1;
     }
@@ -213,7 +268,13 @@
       event: null,
       randomState: (seed >>> 0) || 0x63d83595,
       nextId: 1,
-      nextRow: 250,
+      nextRow: 311,
+      lastLane: -1,
+      shieldTime: 0,
+      shieldCharges: 0,
+      nextShield: 640,
+      impact: null,
+      effect: null,
       nextStamp: 2,
       generatedRows: 0,
     };
@@ -302,6 +363,20 @@
     if (run.event === null || (kind === "diamond" && run.event === "nugget")) run.event = kind;
   }
 
+  function absorb(run, kind) {
+    if (!run.shieldCharges) return false;
+    run.shieldCharges -= 1;
+    if (!run.shieldCharges) run.shieldTime = 0;
+    run.effect = "smash";
+    run.impact = { x: run.playerX, kind, age: 0 };
+    return true;
+  }
+
+  function collide(run, item) {
+    if (absorb(run, item.kind)) item.collected = true;
+    else hit(run);
+  }
+
   function hit(run) {
     clearInput(run);
     run.triggeredAction = null;
@@ -362,7 +437,8 @@
         return;
       }
       if (rise > 0) {
-        hit(run);
+        if (absorb(run, "surface")) land(run, surface);
+        else hit(run);
         return;
       }
 
@@ -390,7 +466,8 @@
         land(run, surface);
         return contactTime;
       }
-      hit(run);
+      if (absorb(run, "surface")) land(run, surface);
+      else hit(run);
       return;
     }
 
@@ -402,10 +479,18 @@
     const feet = run.elevation + run.jumpHeight;
     for (const entity of run.entities) {
       if (entity.z > run.distance + 1.2) break;
-      if (isSurface(entity.kind)) continue;
+      if (entity.collected || isSurface(entity.kind)) continue;
       const laneDistance = Math.abs(entity.lane - run.playerX);
 
       switch (entity.kind) {
+        case "shield":
+          if (laneDistance <= 0.40 && Math.abs(entity.z - run.distance) <= 0.85 && feet <= 1.1) {
+            entity.collected = true;
+            run.shieldTime = SHIELD_SECONDS;
+            run.shieldCharges = SHIELD_CHARGES;
+            run.effect = "shield";
+          }
+          break;
         case "ticket":
         case "nugget":
         case "diamond": {
@@ -422,16 +507,16 @@
         }
         case "arch":
           if (laneDistance <= 0.44 && oldDistance <= entity.z + entity.length + 0.20 &&
-              run.distance >= entity.z - 0.20 && (!run.ducking || feet + SLIDE_HEIGHT > entity.height)) hit(run);
+              run.distance >= entity.z - 0.20 && (!run.ducking || feet + SLIDE_HEIGHT > entity.height)) collide(run, entity);
           break;
         case "gap":
           if (laneDistance <= SURFACE_HALF_WIDTH && run.distance > entity.z + 0.12 &&
-              run.distance < entity.z + entity.length - 0.12 && feet < 0.14) hit(run);
+              run.distance < entity.z + entity.length - 0.12 && feet < 0.14) collide(run, entity);
           break;
         case "crate":
         case "barrier":
           if (laneDistance <= 0.42 && entity.z >= oldDistance - 0.9 &&
-              entity.z <= run.distance + 0.9 && (entity.kind === "barrier" || feet < 0.62)) hit(run);
+              entity.z <= run.distance + 0.9 && (entity.kind === "barrier" || feet < 0.62)) collide(run, entity);
           break;
       }
 
@@ -472,6 +557,14 @@
   }
 
   function advance(run, dt) {
+    if (run.shieldCharges) {
+      run.shieldTime = Math.max(0, run.shieldTime - dt);
+      if (run.shieldTime < 1e-9) {
+        run.shieldTime = 0;
+        run.shieldCharges = 0;
+      }
+    }
+    if (run.impact && (run.impact.age += dt) >= 0.48) run.impact = null;
     const oldDistance = run.distance;
     const laneChange = run.lane - run.playerX;
     const shift = Math.sign(laneChange) * Math.min(Math.abs(laneChange), LANE_SPEED * dt);
@@ -506,6 +599,7 @@
 
   function step(run, dt) {
     run.event = null;
+    run.effect = null;
     run.footContact = null;
     run.triggeredAction = null;
     if (run.ended || !Number.isFinite(dt) || dt <= 0) return run;
@@ -523,6 +617,6 @@
   }
 
   globalThis.TrilhasSim = Object.freeze({
-    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, DISTRICTS,
+    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, difficultyAt, DISTRICTS, SHIELD_SECONDS, SHIELD_CHARGES,
   });
 })();
