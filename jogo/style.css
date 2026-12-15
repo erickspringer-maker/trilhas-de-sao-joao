@@ -6,6 +6,7 @@
   --panel: #1a3b40;
   --cream: #fff5e4;
   --gold: #f4c45e;
+  --blocked: #ad1026;
   --jade: #9be0bd;
   --peach: #ffc4a6;
   --soft: #d4e3dd;
@@ -315,6 +316,23 @@ kbd {
   background: var(--gold);
   border-color: var(--cream);
   font-weight: 850;
+}
+
+.notice[data-phase="blocked"] {
+  background: var(--blocked);
+  color: white;
+  border: 2px solid white;
+  box-shadow: 0 2px 5px #1f0c1599;
+  font-size: clamp(.8rem, 3.5vw, .94rem);
+  font-weight: 850;
+}
+.notice[data-phase="blocked"]::before {
+  content: "×";
+  display: inline-block;
+  margin-right: .35em;
+  font-size: 1.55em;
+  line-height: .7;
+  vertical-align: -.08em;
 }
 
 .touch-controls {

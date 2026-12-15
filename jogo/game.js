@@ -48,7 +48,7 @@
   // Seconds to the obstacle. Preview first, then prompt within the action window.
   const obstacleHints = {
     crate: { preview: "Caixa à frente", action: "Pule a caixa", start: 0.46, end: 0.16 },
-    barrier: { preview: "Barreira à frente", action: "Mude de faixa", start: 0.85, end: 0.16 },
+    barrier: { preview: "Faixa bloqueada", action: "Mude de faixa", start: 0.85, end: 0.16, phase: "blocked" },
     arch: { preview: "Arco baixo à frente", action: "Abaixe para passar", start: 0.54, end: 0.04 },
     gap: { preview: "Vala à frente", action: "Pule a vala", start: 0.35, end: 0.04 },
     platform: { preview: "Plataforma à frente", action: "Pule sobre a plataforma", start: 0.47, end: 0.14 },
@@ -141,7 +141,7 @@
   }
 
   function showNotice(message, phase = "preview") {
-    if (notice.textContent === message) return;
+    if (notice.textContent === message && notice.dataset.phase === phase) return;
     notice.hidden = !message;
     notice.dataset.phase = phase;
     notice.textContent = message;
@@ -160,11 +160,11 @@
       if (seconds <= 0 || item.lane !== run.lane) continue;
       const hint = obstacleHints[item.kind];
       if (hint) {
-        if (seconds > hint.start) return showNotice(hint.preview);
+        if (seconds > hint.start) return showNotice(hint.preview, hint.phase);
         const vertical = item.kind !== "barrier";
         if (seconds < hint.end || (vertical && run.jumpTime !== null)
           || (item.kind === "arch" && run.ducking)) return showNotice("");
-        return showNotice(hint.action, "act");
+        return showNotice(hint.action, hint.phase ?? "act");
       }
       if (!route && routeHints[item.kind]) route = item;
     }

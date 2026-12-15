@@ -1179,7 +1179,9 @@
       const s = meter * factor / 34;
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(s, s);
+      // Fill the same share of a lane in portrait and on shorter screens.
+      const solid = item.kind === "crate" || item.kind === "barrier";
+      ctx.scale(solid ? lane * factor / 64 : s, s);
       if (item.kind === "ticket") {
         ticket(item.ticket, (reducedMotion ? 0 : distance * 0.6) + item.z * 0.25);
       } else if (item.kind === "nugget" || item.kind === "diamond") {
@@ -1187,7 +1189,7 @@
       } else if (item.kind === "crate") {
         obstacles.crate();
       } else {
-        obstacles.barrier(item);
+        obstacles.barrier(item, run);
       }
       ctx.restore();
     }
