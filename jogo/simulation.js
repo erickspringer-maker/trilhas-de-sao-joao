@@ -12,6 +12,10 @@
   const MAX_SPEED = 27;
   const SHIELD_SECONDS = 7;
   const SHIELD_CHARGES = 2;
+  const SWORD_CHARGES = 3;
+  const GIANT_SECONDS = 6;
+  const PICKUP_RANGE = 72;
+  const POWER_CYCLE = ["sword", "magnet", "giant"];
   const MAX_SUBSTEP = 1 / 120;
   const CYCLE = Math.PI * 2;
   const BUFFER_SECONDS = 0.09;
@@ -35,6 +39,7 @@
   const OPENING = [
     { z: 22, kind: "ticket", lane: 0, ticket: "station" },
     { z: 43, kind: "crate", lane: 0 },
+    { z: 54, kind: "sword", lane: 0 },
     { z: 62, kind: "ticket", lane: -1, ticket: "town" },
     { z: 75, lane: 0, ...WAGON_ROOF },
     { z: 79, kind: "barrier", lane: -1 },
@@ -43,6 +48,7 @@
     { z: 117, kind: "crate", lane: -1 },
     { z: 125, kind: "crate", lane: 0 },
     { z: 130, kind: "ticket", lane: 1, ticket: "station" },
+    { z: 135, kind: "magnet", lane: 0 },
     { z: 137, lane: -1, ...WAGON_INSIDE },
     { z: 151, lane: 1, ...ARCH },
     { z: 155, kind: "ticket", lane: -1, ticket: "town", elevation: WAGON_INSIDE.height },
@@ -51,6 +57,7 @@
     { z: 176, kind: "ticket", lane: 1, ticket: "mine" },
     { z: 186, lane: 0, ...RAMP },
     { z: 198, kind: "ticket", lane: 0, ticket: "station", elevation: RAMP.height },
+    { z: 216, kind: "giant", lane: -1 },
     { z: 224, lane: 1, ...PLATFORM },
     { z: 229.5, kind: "ticket", lane: 1, ticket: "town", elevation: PLATFORM.height },
     { z: 246, kind: "shield", lane: 0 },
@@ -215,13 +222,22 @@
         // At least 12.3 m after a gap vs 7.72 m for a double move at full speed.
         run.nextRow += 23 - 7 * intensity + random(run) * (7 - 4 * intensity);
       }
-      if (z >= run.nextShield) {
+      // Keep shield placement and the seeded obstacle stream unchanged.
+      // New powers rotate on separate rows, always beyond another magnet's reach.
+      const shieldRow = z >= run.nextShield;
+      if (shieldRow || z >= run.nextPower) {
         // Replace one ground nugget, never a diamond or a ticket.
         for (let i = rowStart; i < run.entities.length; i++) {
           const pickup = run.entities[i];
           if (pickup.kind === "nugget" && !pickup.elevation) {
-            pickup.kind = "shield";
-            run.nextShield = z + 390 + 150 * random(run);
+            if (shieldRow) {
+              pickup.kind = "shield";
+              run.nextShield = z + 390 + 150 * random(run);
+            } else {
+              pickup.kind = POWER_CYCLE[run.powerIndex];
+              run.powerIndex = (run.powerIndex + 1) % POWER_CYCLE.length;
+              run.nextPower = pickup.z + 175;
+            }
             break;
           }
         }
@@ -274,6 +290,11 @@
       shieldTime: 0,
       shieldCharges: 0,
       nextShield: 640,
+      nextPower: 410,
+      powerIndex: 0,
+      swordCharges: 0,
+      giantTime: 0,
+      magnetPulse: null,
       impact: null,
       effect: null,
       nextStamp: 2,
@@ -288,7 +309,7 @@
   }
 
   function move(run, delta) {
-    if (run.ended || run.wagonMode === "inside" || !delta) return false;
+    if (run.ended || (run.wagonMode === "inside" && !run.giantTime) || !delta) return false;
     const targetLane = Math.max(-1, Math.min(1, run.lane + Math.sign(delta)));
     if (targetLane === run.lane) return false;
     run.lane = targetLane;
@@ -364,12 +385,70 @@
     if (run.event === null || (kind === "diamond" && run.event === "nugget")) run.event = kind;
   }
 
+  function pickupPoints(run) {
+    return run.tickets * 25 + run.cards * 150 + run.nuggets * 5 + run.diamonds * 40;
+  }
+
+  function collect(run, item) {
+    item.collected = true;
+    switch (item.kind) {
+      case "ticket":
+        collectTicket(run, item.ticket);
+        return;
+      case "nugget":
+      case "diamond":
+        collectTreasure(run, item.kind);
+        return;
+      case "shield":
+        run.shieldTime = SHIELD_SECONDS;
+        run.shieldCharges = SHIELD_CHARGES;
+        break;
+      case "sword":
+        run.swordCharges = SWORD_CHARGES;
+        break;
+      case "giant":
+        run.giantTime = GIANT_SECONDS;
+        break;
+      case "magnet":
+        pullAhead(run);
+        break;
+    }
+    if (run.effect !== "magnet") run.effect = item.kind;
+  }
+
+  function pullAhead(run) {
+    const before = pickupPoints(run);
+    const items = [];
+    for (const item of run.entities) {
+      if (item.z > run.distance + PICKUP_RANGE) break;
+      if (item.collected || item.z < run.distance) continue;
+      const { kind, z, lane, elevation = 0, ticket } = item;
+      if (kind !== "nugget" && kind !== "diamond" && kind !== "ticket" &&
+          kind !== "shield" && kind !== "giant" && kind !== "sword") continue;
+      items.push({ kind, lane, z, elevation, ticket });
+      collect(run, item);
+    }
+    run.magnetPulse = { age: 0, items, count: items.length, points: pickupPoints(run) - before };
+  }
+
+  function isBreakable(kind) {
+    return kind === "barrier" || kind === "crate" || kind === "arch";
+  }
+
   function absorb(run, kind) {
-    if (!run.shieldCharges) return false;
-    run.shieldCharges -= 1;
-    if (!run.shieldCharges) run.shieldTime = 0;
-    run.effect = "smash";
-    run.impact = { x: run.playerX, kind, age: 0 };
+    let effect;
+    if (run.giantTime > 0) {
+      effect = "stomp";
+    } else if (run.swordCharges && isBreakable(kind)) {
+      run.swordCharges -= 1;
+      effect = "slash";
+    } else if (run.shieldCharges) {
+      run.shieldCharges -= 1;
+      if (!run.shieldCharges) run.shieldTime = 0;
+      effect = "smash";
+    } else return false;
+    if (run.effect !== "magnet") run.effect = effect;
+    run.impact = { x: run.playerX, kind, effect, age: 0 };
     return true;
   }
 
@@ -478,18 +557,20 @@
 
   function checkEntities(run, oldDistance) {
     const feet = run.elevation + run.jumpHeight;
+    // Clear a touched hazard even mid-jump so a power ending inside cannot hit twice.
     for (const entity of run.entities) {
       if (entity.z > run.distance + 1.2) break;
       if (entity.collected || isSurface(entity.kind)) continue;
       const laneDistance = Math.abs(entity.lane - run.playerX);
+      const giant = run.giantTime > 0;
 
       switch (entity.kind) {
         case "shield":
+        case "sword":
+        case "magnet":
+        case "giant":
           if (laneDistance <= 0.40 && Math.abs(entity.z - run.distance) <= 0.85 && feet <= 1.1) {
-            entity.collected = true;
-            run.shieldTime = SHIELD_SECONDS;
-            run.shieldCharges = SHIELD_CHARGES;
-            run.effect = "shield";
+            collect(run, entity);
           }
           break;
         case "ticket":
@@ -497,27 +578,25 @@
         case "diamond": {
           const pickupHeight = entity.elevation ?? 0;
           const ticket = entity.kind === "ticket";
-          if (!entity.collected && laneDistance <= 0.40 &&
+          if (laneDistance <= 0.40 &&
               entity.z >= oldDistance - 0.85 && entity.z <= run.distance + 0.85 &&
               feet >= pickupHeight - 0.30 && (ticket || feet <= pickupHeight + 0.96)) {
-            entity.collected = true;
-            if (ticket) collectTicket(run, entity.ticket);
-            else collectTreasure(run, entity.kind);
+            collect(run, entity);
           }
           break;
         }
         case "arch":
           if (laneDistance <= 0.44 && oldDistance <= entity.z + entity.length + 0.20 &&
-              run.distance >= entity.z - 0.20 && (!run.ducking || feet + SLIDE_HEIGHT > entity.height)) collide(run, entity);
+              run.distance >= entity.z - 0.20 && (giant || !run.ducking || feet + SLIDE_HEIGHT > entity.height)) collide(run, entity);
           break;
         case "gap":
-          if (laneDistance <= SURFACE_HALF_WIDTH && run.distance > entity.z + 0.12 &&
-              run.distance < entity.z + entity.length - 0.12 && feet < 0.14) collide(run, entity);
+          if (laneDistance <= SURFACE_HALF_WIDTH && run.distance > entity.z + (giant ? 0 : 0.12) &&
+              run.distance < entity.z + entity.length - 0.12 && (giant || feet < 0.14)) collide(run, entity);
           break;
         case "crate":
         case "barrier":
           if (laneDistance <= 0.42 && entity.z >= oldDistance - 0.9 &&
-              entity.z <= run.distance + 0.9 && (entity.kind === "barrier" || feet < 0.62)) collide(run, entity);
+              entity.z <= run.distance + 0.9 && (giant || entity.kind === "barrier" || feet < 0.62)) collide(run, entity);
           break;
       }
 
@@ -575,6 +654,11 @@
         run.shieldCharges = 0;
       }
     }
+    if (run.giantTime > 0) {
+      run.giantTime -= dt;
+      if (run.giantTime < 1e-9) run.giantTime = 0;
+    }
+    if (run.magnetPulse && (run.magnetPulse.age += dt) >= 1.15 - 1e-9) run.magnetPulse = null;
     if (run.impact && (run.impact.age += dt) >= 0.48) run.impact = null;
     const oldDistance = run.distance;
     const laneChange = run.lane - run.playerX;
@@ -597,7 +681,7 @@
     const surface = surfaceAt(run.entities, run.distance, run.playerX);
     run.wagonId = surface.wagonId;
     run.wagonMode = surface.wagonMode;
-    if (run.wagonMode === "inside") run.lane = surface.lane;
+    if (run.wagonMode === "inside" && !run.giantTime) run.lane = surface.lane;
 
     const contactTime = updateHeight(run, surface, dt);
     if (!run.ended) checkEntities(run, oldDistance);
@@ -619,8 +703,7 @@
     const substep = dt / substeps;
     for (let i = 0; i < substeps && !run.ended; i += 1) advance(run, substep);
 
-    run.score = Math.floor(run.distance) + run.tickets * 25 + run.cards * 150
-      + run.nuggets * 5 + run.diamonds * 40;
+    run.score = Math.floor(run.distance) + pickupPoints(run);
     run.entities = run.entities.filter((entity) =>
       !entity.collected && entity.z + (entity.length ?? 0) >= run.distance - 8);
     appendRows(run);
@@ -628,6 +711,7 @@
   }
 
   globalThis.TrilhasSim = Object.freeze({
-    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, difficultyAt, DISTRICTS, SHIELD_SECONDS, SHIELD_CHARGES,
+    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, difficultyAt, isBreakable,
+    DISTRICTS, SHIELD_SECONDS, SHIELD_CHARGES, SWORD_CHARGES, GIANT_SECONDS, PICKUP_RANGE,
   });
 })();

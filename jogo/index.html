@@ -22,6 +22,7 @@
   <script defer src="obstacles.js"></script>
   <script defer src="daylight.js"></script>
   <script defer src="relics.js"></script>
+  <script defer src="powers.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="music.js"></script>
   <script defer src="audio.js"></script>
@@ -30,6 +31,22 @@
 </head>
 <body>
   <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-sword" viewBox="0 0 24 24">
+      <path d="M7 14 17 3l5-1-1 5-11 10Z" fill="#eafaff" stroke="#65d4ff" stroke-width="1.35"/>
+      <path d="m6 12 6 6m-4-2-5 5" stroke="#ffcd68" stroke-width="2.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-magnet" viewBox="0 0 24 24">
+      <path d="M5 4v9a7 7 0 0 0 14 0V4" stroke="#ff77b0" stroke-width="5"/>
+      <path d="M5 3v5m14-5v5" stroke="white" stroke-width="5"/>
+      <path d="m13 2-3.5 6H12l-1.5 5 4-7H12Z" fill="#ffe475" stroke="none"/>
+    </symbol>
+    <symbol id="ic-giant" viewBox="0 0 24 24">
+      <path d="m3 9 9-7 9 7m-18 7 9-7 9 7M5 22l7-5 7 5" stroke="#ffe89b" stroke-width="3"/>
+    </symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24">
+      <path d="M12 2 Q16 5 21 5 Q21 18 12 22 Q3 18 3 5 Q8 5 12 2Z" fill="#068b65" stroke="#ffdc71"/>
+      <path d="M8 12l3 3 5-6" stroke="white" stroke-width="2.4"/>
+    </symbol>
     <symbol id="ic-train" viewBox="0 0 24 24"><path d="M3 16V9h4v4h3V7h8v6h3v3H3Zm7-9V4h5v3m4 7 3 2M6 16v3m7-3v3m5-3v3"/></symbol>
     <symbol id="ic-town" viewBox="0 0 24 24"><path d="M3 20v-9l4-4 4 4v9m2 0v-7l4-4 4 4v7M5 20h14m-12 0v-5h2v5m7-4h2"/></symbol>
     <symbol id="ic-mine" viewBox="0 0 24 24"><path d="m2 19 8-13 4 6 3-4 5 11H2Zm6 0v-4a3 3 0 0 1 6 0v4m-7-8 3 2 2-3"/></symbol>
@@ -57,9 +74,19 @@
             <span class="location-mark" aria-hidden="true"></span>
             <span id="district">Estação</span>
           </div>
-          <div class="shield-hud" id="shield-hud" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 Q16 5 21 5 Q21 18 12 22 Q3 18 3 5 Q8 5 12 2Z" fill="#068b65" stroke="#ffdc71"/><path d="M8 12l3 3 5-6" stroke="white" stroke-width="2.4"/></svg>
-            <span id="shield-label"></span><span id="shield-clock"></span>
+          <div class="power-hud" id="power-hud" hidden>
+            <span class="power giant" id="giant-hud" hidden>
+              <svg aria-hidden="true"><use href="#ic-giant"/></svg>
+              <span class="power-name">Gigante 3×</span><b id="giant-clock"></b>
+            </span>
+            <span class="power sword" id="sword-hud" hidden>
+              <svg aria-hidden="true"><use href="#ic-sword"/></svg>
+              <span class="power-name">Espada</span><b id="sword-label"></b>
+            </span>
+            <span class="power shield" id="shield-hud" hidden>
+              <svg aria-hidden="true"><use href="#ic-shield"/></svg>
+              <span class="power-name">Escudo</span><b id="shield-label"></b><b id="shield-clock"></b>
+            </span>
           </div>
           <div class="hud-actions">
             <button type="button" class="icon-button sound-button" id="sound-button" aria-label="Som do jogo" aria-pressed="true" title="Silenciar som (M)">
@@ -116,11 +143,11 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.9.0</p>
+        <p class="app-version" id="app-version">Versão 0.10.0</p>
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
-          <p class="intro-subtitle">Colete o escudo verde, quebre barreiras e corra até o amanhecer.</p>
+          <p class="intro-subtitle">Use a espada, atraia tesouros e vire gigante!</p>
           <div class="intro-actions">
             <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
             <button type="button" class="install-button" id="watch-opening">Ver abertura</button>
@@ -140,6 +167,15 @@
       <section class="panel curtain" id="paused" aria-labelledby="pause-title" hidden>
         <div class="dialog">
           <h2 id="pause-title">Em pausa</h2>
+          <details class="power-help">
+            <summary>Como usar os poderes</summary>
+            <ul class="power-guide">
+            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> triplica o tamanho de Lia. Ela atravessa tudo por 6 s.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
+          </ul>
+          </details>
           <div class="mixer">
             <label for="music-level">Música</label>
             <input id="music-level" type="range" min="0" max="100" step="5" value="65">
@@ -183,7 +219,13 @@
           <div><dt>Abaixar</dt><dd><kbd>↓</kbd></dd></div>
           <div><dt>Pausar</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
-        <p class="route-guide">Desvie do X. Pule nas setas ↑ e abaixe nas ↓. As rampas levam ao teto ou ao corredor. O escudo verde protege por 7 segundos ou dois impactos. As barreiras ficam mais frequentes com a distância.</p>
+        <p class="route-guide">Desvie do X. Pule nas setas ↑ e abaixe nas ↓. As rampas levam ao teto ou ao corredor. Os poderes se ativam ao passar por eles.</p>
+        <ul class="power-guide">
+            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> triplica o tamanho de Lia. Ela atravessa tudo por 6 s.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
+          </ul>
       </section>
       <section class="guide-block">
         <h2>Cartão de viagem</h2>

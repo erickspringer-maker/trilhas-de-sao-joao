@@ -3,8 +3,9 @@
 
   const SILENCE = 0.0001;
   const MASTER_LEVEL = 1.16;
-  const WORLD_LEVEL = 0.83;
-  const SCORE_MOTIF = [392, 494, 587, 659, 784];
+  const WORLD_LEVEL = 0.88;
+  const BAND_LEVEL = 0.78;
+  const SCORE_MOTIF = [440, 587, 740, 880, 1175];
   const GOLD = [587.33, 739.99, 880, 987.77, 1174.66, 987.77, 880, 739.99];
   const clamp = v => Math.max(0, Math.min(1, v));
 
@@ -36,6 +37,7 @@
     let nextWhistle = 0;
     let nextWildlife = 0;
     let nextGold = 0;
+    let nextLane = 0;
     let chain = 0;
     let noisePosition = 0;
     let rebaseDistance = false;
@@ -87,7 +89,7 @@
       music.connect(master);
       instruments = makeGain(1);
       instruments.connect(music);
-      score = globalThis.TrilhasMusic.create(context, stringNote);
+      score = globalThis.TrilhasMusic.create(context, musicSample);
       train = makeGain(0);
       if (context.createStereoPanner) {
         trainPanner = context.createStereoPanner();
@@ -224,11 +226,11 @@
       const accent = 0.83 + 0.17 * Math.sin(distance * 0.72);
       breath(train, when, {
         frequency: 710 + 240 * pace, endFrequency: 290, duration: 0.147 - 0.026 * pace,
-        level: 0.29 * accent, type: "lowpass", attack: 0.012,
+        level: 0.32 * accent, type: "lowpass", attack: 0.012,
       });
       breath(train, when + 0.012, {
         frequency: 1950, endFrequency: 1130, duration: 0.116,
-        level: 0.16 * accent, attack: 0.019,
+        level: 0.21 * accent, attack: 0.019,
       });
       tone(train, when, { pitch: 103, endPitch: 73, duration: 0.070, level: 0.043 * accent, attack: 0.009 });
     }
@@ -240,21 +242,21 @@
       breath(train, when + 0.047 - 0.016 * pace, {
         frequency: 1250, endFrequency: 820, duration: 0.064, level: 0.115, attack: 0.003,
       });
-      tone(train, when + 0.002, { pitch: 308, endPitch: 284, duration: 0.068, level: 0.030 });
+      tone(train, when + 0.002, { pitch: 328, endPitch: 304, duration: 0.108, level: 0.046, type: "triangle" });
     }
 
     function whistle(when, distance) {
-      const bend = 0.98 + 0.047 * Math.sin(distance * 0.019);
-      const pitches = [386, 478, 579, 960];
-      const levels = [0.062, 0.046, 0.031, 0.011];
+      const bend = 1 + 0.006 * Math.sin(distance * 0.019);
+      const pitches = [369, 440, 554, 881];
+      const levels = [0.073, 0.048, 0.034, 0.013];
       pitches.forEach((pitch, i) => {
         tone(train, when + i * 0.018, {
           pitch: pitch * bend * 1.032, endPitch: pitch * bend * 0.986,
-          duration: 0.81 - i * 0.088, level: levels[i], attack: 0.15 + i * 0.016,
+          duration: 0.79 - i * 0.065, level: levels[i], attack: 0.17 + i * 0.018,
         });
       });
       breath(train, when, {
-        frequency: 1510, endFrequency: 780, duration: 0.77, level: 0.14, q: 0.54, attack: 0.12,
+        frequency: 1510, endFrequency: 780, duration: 0.76, level: 0.19, q: 0.54, attack: 0.15,
       });
     }
 
@@ -263,15 +265,16 @@
       const timber = run.wagonMode === "inside" || (run.supportId && run.wagonMode !== "roof");
       const roof = run.wagonMode === "roof";
       const side = run.stride < Math.PI ? 0.96 : 1.04;
-      const volume = landing ? 1.7 : run.ducking ? 0.42 : 1;
+      const giant = run.giantTime > 0;
+      const volume = giant ? 1.58 : landing ? 1.69 : run.ducking ? 0.42 : 1;
       // Heel, then the shorter scrape of the sole. The roof rings, wood resonates lower.
       breath(effects, when, {
         frequency: (timber ? 475 : roof ? 1160 : 835) * side, endFrequency: 390,
         duration: landing ? 0.123 : 0.075, level: 0.21 * volume, attack: 0.004,
       });
-      tone(effects, when, { pitch: (timber ? 235 : roof ? 356 : 156) * side,
-        endPitch: timber ? 170 : roof ? 330 : 96, duration: roof ? 0.132 : 0.086,
-        level: (landing ? 0.083 : 0.044) * side, attack: 0.003 });
+      tone(effects, when, { pitch: (giant ? 148 : timber ? 249 : roof ? 356 : 167) * side,
+        endPitch: giant ? 69 : timber ? 154 : roof ? 329 : 91, duration: giant ? 0.21 : roof ? 0.143 : 0.091,
+        type: giant ? "triangle" : "sine", level: (giant ? 0.127 : landing ? 0.09 : 0.048) * side, attack: 0.003 });
       if (!timber) breath(effects, when + 0.026, {
         frequency: roof ? 2400 : 1730, endFrequency: 840,
         duration: 0.049, level: 0.086 * volume, attack: 0.004,
@@ -283,14 +286,15 @@
       tone(bus, when + 0.014, { pitch: pitch * 2.008, duration: duration * 0.60, level: level * 0.24 });
     }
 
-    function stringNote(buffer, rate, when, level, duration) {
+    function musicSample(buffer, rate, when, level, duration, release = 0.044, attack = 0.004) {
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.playbackRate.value = rate;
       const amp = makeGain(0);
+      level *= BAND_LEVEL;
       amp.gain.setValueAtTime(0, when);
-      amp.gain.linearRampToValueAtTime(level, when + 0.004);
-      amp.gain.setValueAtTime(level, when + duration * 0.52);
+      amp.gain.linearRampToValueAtTime(level, when + attack);
+      amp.gain.setValueAtTime(level, when + duration - release);
       amp.gain.exponentialRampToValueAtTime(SILENCE, when + duration);
       submitVoice(source, [amp], instruments, when, duration);
     }
@@ -308,52 +312,114 @@
       }
     }
 
-    function highlight(when, duration) {
-      fade(instruments.gain, 0.38, when, 0.016);
-      instruments.gain.setTargetAtTime(1, when + duration, 0.105);
+    function highlight(when, duration, level = 0.46) {
+      fade(instruments.gain, level, when, 0.012);
+      instruments.gain.setTargetAtTime(1, when + duration, 0.094);
+    }
+
+    function rush(when, frequency, endFrequency, duration, level) {
+      breath(effects, when, { frequency, endFrequency, duration, level, q: 0.56, attack: duration * 0.23 });
+    }
+
+    function bell(when, pitch, level, duration) {
+      tone(effects, when, { pitch: pitch * 1.015, endPitch: pitch, duration, level, attack: 0.003 });
+      tone(effects, when + 0.003, { pitch: pitch * 2.017, duration: duration * 0.43, level: level * 0.39, attack: 0.002 });
+    }
+
+    function thud(when, heavy) {
+      tone(effects, when, { pitch: heavy ? 212 : 263, endPitch: heavy ? 59 : 96,
+        duration: heavy ? 0.28 : 0.16, level: heavy ? 0.17 : 0.115, type: "triangle", attack: 0.005 });
+      breath(effects, when, { frequency: 1350, endFrequency: 230, duration: 0.20, level: 0.44, attack: 0.003 });
     }
 
     const cues = {
+      sword(when) {
+        rush(when, 730, 4100, 0.23, 0.38);
+        // Inharmonic partials ring together like the blade leaving its scabbard.
+        [880, 1359, 2159, 3296].forEach((pitch, i) => tone(effects, when + 0.051, {
+          pitch: pitch * 0.982, endPitch: pitch * 1.08, duration: 0.63 - 0.08 * i,
+          level: 0.113 - 0.023 * i, attack: 0.006,
+        }));
+      },
+      slash(when) {
+        rush(when, 3540, 440, 0.18, 0.45);
+        thud(when + 0.06, false);
+        tone(effects, when + 0.045, { pitch: 1580, endPitch: 1220, duration: 0.23, level: 0.078, attack: 0.003 });
+      },
+      magnet(when) {
+        // One sweep regardless of the number of pickups in the three lanes.
+        rush(when, 246, 2900, 0.45, 0.30);
+        tone(effects, when, { pitch: 112, endPitch: 880, type: "triangle", duration: 0.40, level: 0.079, attack: 0.17 });
+        [587, 740, 880, 1175, 1480, 1760].forEach((pitch, i) => {
+          tone(effects, when + i * 0.049, { pitch, duration: 0.21, level: 0.075, attack: 0.006 });
+        });
+      },
+      giant(when) {
+        thud(when, true);
+        [147, 220, 294, 440, 587].forEach((pitch, i) => {
+          tone(effects, when + i * 0.085, { pitch: pitch * 0.91, endPitch: pitch * 1.15,
+            type: "triangle", duration: 0.36, level: 0.152, attack: 0.038 });
+        });
+        rush(when + 0.05, 120, 1250, 0.43, 0.26);
+      },
+      stomp(when) {
+        thud(when, true);
+        breath(effects, when + 0.061, { frequency: 2010, endFrequency: 400, duration: 0.18, level: 0.21 });
+      },
+      shrink(when) {
+        [880, 660, 440].forEach((pitch, i) => pluck(effects, when + i * 0.107, pitch, 0.104, 0.25));
+      },
+      lane(when) {
+        if (when < nextLane) return;
+        nextLane = when + 0.064;
+        rush(when, 620, 2140, 0.155, 0.28);
+      },
       shield(when) {
-        [523, 784, 1047].forEach((note, i) => pluck(effects, when + i * 0.065, note, 0.09, 0.33));
+        [440, 587, 740, 880].forEach((note, i) => bell(when + i * 0.053, note, 0.095, 0.37));
+        rush(when, 310, 1450, 0.28, 0.18);
       },
       smash(when) {
-        breath(effects, when, { frequency: 1470, endFrequency: 210, duration: 0.17, level: 0.21 });
-        tone(effects, when, { pitch: 190, endPitch: 58, duration: 0.12, level: 0.08 });
-        pluck(effects, when + 0.055, 784, 0.065, 0.18);
+        thud(when, false);
+        rush(when + 0.024, 2360, 810, 0.16, 0.26);
+        bell(when + 0.056, 1175, 0.079, 0.26);
       },
       jump(when) {
-        breath(effects, when, { frequency: 820, endFrequency: 1710, duration: 0.14, level: 0.18 });
-        tone(effects, when, { pitch: 224, endPitch: 540, duration: 0.15, level: 0.055 });
+        rush(when, 560, 2470, 0.25, 0.22);
+        tone(effects, when, { pitch: 292, endPitch: 845, duration: 0.217, level: 0.086, attack: 0.032 });
       },
       duck(when) {
-        breath(effects, when, { frequency: 1240, endFrequency: 420, duration: 0.23, level: 0.14, q: 0.71 });
+        rush(when, 2110, 446, 0.315, 0.28);
+        tone(effects, when, { pitch: 372, endPitch: 108, duration: 0.19, level: 0.060, attack: 0.035 });
       },
       nugget(when) {
         if (when < nextGold) return;
         if (when > nextGold + 0.55) chain = 0;
         const pitch = GOLD[chain++ % GOLD.length];
-        nextGold = when + 0.088;
-        tone(effects, when, { pitch, duration: 0.17, level: 0.068, attack: 0.004 });
-        tone(effects, when, { pitch: pitch * 2.01, duration: 0.10, level: 0.023, attack: 0.002 });
+        nextGold = when + 0.095;
+        bell(when, pitch, 0.079, 0.16);
       },
       diamond(when) {
-        pluck(effects, when, 1095, 0.088, 0.24);
-        pluck(effects, when + 0.045, 1520, 0.062, 0.26);
+        [1175, 1480, 1760].forEach((note, i) => bell(when + i * 0.043, note, 0.092 - i * 0.014, 0.34));
       },
       ticket(when) {
-        pluck(effects, when, 880, 0.111, 0.204);
-        pluck(effects, when + 0.049, 1319, 0.070, 0.217);
+        breath(effects, when, { frequency: 1470, endFrequency: 2730, duration: 0.089, level: 0.15 });
+        pluck(effects, when, 740, 0.118, 0.19);
+        pluck(effects, when + 0.058, 1109, 0.098, 0.20);
       },
       card(when) {
-        SCORE_MOTIF.forEach((pitch, i) => pluck(effects, when + i * 0.071, pitch, 0.118, 0.32));
-        pluck(effects, when + 0.243, 294, 0.047, 0.40);
+        SCORE_MOTIF.forEach((pitch, i) => pluck(effects, when + i * 0.069, pitch, 0.12, 0.33));
+        bell(when + 0.285, 1175, 0.075, 0.34);
       },
       hit(when) {
-        breath(effects, when, { frequency: 385, endFrequency: 170, duration: 0.20, level: 0.43, attack: 0.012 });
-        tone(effects, when + 0.007, { pitch: 143, endPitch: 69, duration: 0.22, level: 0.18 });
-        tone(effects, when + 0.055, { pitch: 275, endPitch: 174, duration: 0.32, level: 0.068, type: "triangle" });
+        thud(when, true);
+        rush(when + 0.035, 802, 120, 0.20, 0.19);
+        tone(effects, when + 0.033, { pitch: 370, endPitch: 147, duration: 0.32, level: 0.099, type: "triangle" });
       },
+    };
+
+    const highlights = {
+      sword: 0.28, slash: 0.16, magnet: 0.4, giant: 0.51, stomp: 0.11, shrink: 0.31,
+      shield: 0.29, smash: 0.18, card: 0.44, diamond: 0.22,
     };
 
     function audible() {
@@ -369,10 +435,9 @@
         finishVoices(0.043);
         sleepAfter(0.39);
       }
-      if (name === "shield" || name === "smash" || name === "card" || name === "diamond") {
-        highlight(when, name === "card" ? 0.44 : 0.25);
-      }
-      if (effectsLevel > 0) cues[name](when);
+      if (effectsLevel <= 0) return;
+      if (highlights[name]) highlight(when, highlights[name], name === "stomp" ? 0.77 : 0.51);
+      cues[name](when);
     }
 
     function update(run, dt, reducedMotion = false) {
@@ -387,12 +452,15 @@
         nextRail = distance + 3.4;
         previousGap = null;
         nextWildlife = when + 2.5;
-        nextMix = nextGold = chain = 0;
+        nextMix = nextGold = nextLane = chain = 0;
         score.reset(false);
         fade(instruments.gain, 1, when, 0.02);
         rebaseDistance = false;
       }
-      if (musicLevel > 0) score.update(when, pace, district, night);
+      if (musicLevel > 0) {
+        const powered = run.giantTime > 0 || run.swordCharges > 0 || run.shieldCharges > 0;
+        score.update(when, pace, district, night, powered);
+      }
       if (effectsLevel <= 0) return;
 
       // This is the same front-to-runner distance as the drawing. The tender and
@@ -432,7 +500,7 @@
 
     function start() {
       playing = true;
-      nextMix = nextSteam = nextRail = nextGold = chain = nextWhistle = 0;
+      nextMix = nextSteam = nextRail = nextGold = nextLane = chain = nextWhistle = 0;
       previousGap = lastContactDistance = null;
       nextWildlife = (context?.currentTime ?? 0) + 3;
       rebaseDistance = false;

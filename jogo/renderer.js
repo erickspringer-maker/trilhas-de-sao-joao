@@ -106,6 +106,7 @@
     const materialAtlas = loadPanorama("visual/pedras-e-materiais.webp");
     const animation = globalThis.TrilhasAnimation.create(ctx, loadPanorama);
     const relics = globalThis.TrilhasRelics.create(ctx, { polygon, line, ellipse, rectangle });
+    const powers = globalThis.TrilhasPowers.create(ctx, { polygon, line, ellipse, rectangle, project });
     const daylight = globalThis.TrilhasDaylight.create(ctx);
     let night = 0;
     const vegetation = globalThis.TrilhasVegetation.create(ctx);
@@ -973,7 +974,8 @@
     }
 
     function collectible(item) {
-      return item.kind === "shield" || item.kind === "ticket" || item.kind === "nugget" || item.kind === "diamond";
+      return item.kind === "shield" || item.kind === "sword" || item.kind === "magnet" || item.kind === "giant"
+        || item.kind === "ticket" || item.kind === "nugget" || item.kind === "diamond";
     }
 
     function diamond(phase, reducedMotion) {
@@ -1140,6 +1142,8 @@
         diamond(seconds * 4.1 + item.z * 0.47, reducedMotion);
       } else if (item.kind === "shield") {
         relics.shield(seconds * 3.2, reducedMotion);
+      } else if (item.kind === "sword" || item.kind === "magnet" || item.kind === "giant") {
+        powers.pickup(item.kind, seconds, reducedMotion);
       } else if (item.kind === "crate") {
         obstacles.crate();
       } else {
@@ -1299,6 +1303,13 @@
       ctx.restore();
     }
 
+    function growth(run, reduced) {
+      if (!run.giantTime) return 0;
+      if (reduced) return 1;
+      const age = globalThis.TrilhasSim.GIANT_SECONDS - run.giantTime;
+      return smoothStep(Math.min(age, run.giantTime) / .25);
+    }
+
     function player(run, landing, catchProgress, reducedMotion, seconds) {
       const elevation = run.elevation ?? 0;
       const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
@@ -1313,7 +1324,8 @@
       const crouching = (run.ducking || stumble > 0.3) && !airborne;
       const heightFactor = crouching ? 0.61 : 1;
       const bob = airborne ? 0 : Math.abs(swing) * 1.4;
-      const size = Math.min(width * 0.469, height * 0.232) * (1 + openingClose * 0.26);
+      const growing = growth(run, reducedMotion);
+      const size = Math.min(width * 0.469, height * 0.232) * (1 + openingClose * 0.26) * (1 + 2 * growing);
       const s = size / 118;
       ellipse(x, floor + 1, 19 * s + jumpHeight * 0.07, 4.9 * s,
         airborne ? "#24273755" : "#2024338f");
@@ -1322,9 +1334,21 @@
       const lean = run.lean * (reducedMotion ? 0.043 : 0.103) * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
       ctx.save();
       ctx.translate(x, y);
-      if (run.shieldCharges > 0) relics.aura(size, crouching, seconds, reducedMotion);
-      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion);
+      if (run.giantTime) powers.giantFeet(size, seconds, reducedMotion);
+      else if (run.shieldCharges > 0) relics.aura(size, crouching, seconds, reducedMotion);
+      // Keep the path and upcoming pickups visible through the giant.
+      ctx.globalAlpha *= 1 - .31 * growing;
+      const armed = !run.giantTime && !run.ended && (run.swordCharges > 0 || run.impact?.effect === "slash");
+      const hand = armed ? (dx, dy) => {
+        ctx.save();
+        ctx.rotate(lean);
+        ctx.translate(dx, dy);
+        powers.wield(run, size, reducedMotion, run.playerX > .54);
+        ctx.restore();
+      } : null;
+      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand);
       ctx.restore();
+      if (run.magnetPulse) powers.pull(run, x, y - size * (crouching ? .34 : .58), reducedMotion);
       if (rendered) return;
       ctx.save();
       ctx.translate(x, y - (56 * heightFactor + bob) * s);
@@ -1387,6 +1411,8 @@
       const bump = catchProgress === null ? 0 : Math.sin(catchProgress * 20) * Math.max(0, 0.62 - catchProgress * 2.7);
       cameraTravel = reducedMotion ? 0 : (-jumpTravel * 0.46 + landingPulse * 0.30 + bump * 0.52) * Math.min(20, height * 0.027)
         - height * openingClose * 0.064;
+      // Follow the larger silhouette on a roof or in a jump without cropping her head.
+      cameraTravel += growth(run, reducedMotion) * (run.elevation + run.jumpHeight) * meter * .86;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       lastRun = run;
@@ -1415,7 +1441,7 @@
       jumpEffects(run, landing, catchProgress, reducedMotion);
 
       const visible = run.entities
-        .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : 72))
+        .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : globalThis.TrilhasSim.PICKUP_RANGE))
         .sort((a, b) => b.z - a.z);
       for (const item of visible) {
         if (item.kind === "gap") obstacles.gap(item, distance);
@@ -1449,7 +1475,11 @@
         const [x, y] = project(run.impact.x, 0, run.elevation);
         ctx.save();
         ctx.translate(x, y);
-        relics.burst(Math.min(width * 0.469, height * 0.232), run.impact.age / 0.48, reducedMotion, run.impact.kind);
+        const baseSize = Math.min(width * 0.469, height * 0.232);
+        if (run.impact.effect !== "smash") powers.wave(baseSize, run.impact.age, reducedMotion, run.impact.effect);
+        if (run.impact.effect !== "stomp" || globalThis.TrilhasSim.isBreakable(run.impact.kind)) {
+          relics.burst(baseSize, run.impact.age / 0.48, reducedMotion, run.impact.kind);
+        }
         ctx.restore();
       }
       for (const item of visible) {

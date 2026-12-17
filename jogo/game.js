@@ -16,6 +16,11 @@
   const diamondCount = byId("diamond-count");
   const district = byId("district");
   const locationBadge = byId("location");
+  const powerHud = byId("power-hud");
+  const swordHud = byId("sword-hud");
+  const swordLabel = byId("sword-label");
+  const giantHud = byId("giant-hud");
+  const giantClock = byId("giant-clock");
   const shieldHud = byId("shield-hud");
   const shieldLabel = byId("shield-label");
   const shieldClock = byId("shield-clock");
@@ -142,22 +147,38 @@
       announcement.textContent = place.name + ". " + place.subtitle;
     }
 
-    const protectedNow = run.shieldCharges > 0;
-    if (shieldHud.hidden === protectedNow) {
-      shieldHud.hidden = !protectedNow;
-      locationBadge.hidden = protectedNow;
-    }
-    if (protectedNow) {
-      const label = "Escudo ×" + run.shieldCharges;
-      const time = Math.ceil(run.shieldTime) + " s";
-      if (shieldLabel.textContent !== label) shieldLabel.textContent = label;
-      if (shieldClock.textContent !== time) {
-        shieldClock.textContent = time;
-        shieldHud.dataset.last = String(run.shieldTime <= 2);
+    const charges = run.swordCharges;
+    const active = Number(!!run.shieldCharges) + Number(!!charges) + Number(!!run.giantTime);
+    powerHud.hidden = !active;
+    locationBadge.hidden = !!active;
+    powerHud.classList.toggle("combined", active > 1);
+    powerHud.classList.toggle("triple", active === 3);
+    function updatePower(badge, label, value, title, seconds) {
+      badge.hidden = !value;
+      if (!value) return;
+      if (label.textContent !== value) label.textContent = value;
+      if (badge.title !== title) {
+        badge.title = title;
+        badge.setAttribute("aria-label", title);
       }
+      const last = String(seconds > 0 && seconds <= 2);
+      if (badge.dataset.last !== last) badge.dataset.last = last;
     }
+    const shieldSeconds = Math.ceil(run.shieldTime);
+    const giantSeconds = Math.ceil(run.giantTime);
+    updatePower(shieldHud, shieldLabel, run.shieldCharges && "×" + run.shieldCharges,
+      "Escudo, " + run.shieldCharges + " de 2 cargas, " + shieldSeconds + " s", shieldSeconds);
+    if (run.shieldCharges && shieldClock.textContent !== shieldSeconds + " s") shieldClock.textContent = shieldSeconds + " s";
+    updatePower(swordHud, swordLabel, charges && "×" + charges,
+      "Espada, " + charges + " de 3 cortes");
+    updatePower(giantHud, giantClock, giantSeconds && giantSeconds + " s",
+      "Gigante, " + giantSeconds + " s", giantSeconds);
+
+    if (run.effect === "giant") announcement.textContent = "Gigante por seis segundos. Passe por qualquer obstáculo.";
+    if (run.effect === "sword") announcement.textContent = "Espada equipada. Três cortes automáticos.";
+    if (run.effect === "slash") announcement.textContent = charges ? "Cortes restantes, " + charges + "." : "Espada esgotada.";
     if (run.effect === "shield") announcement.textContent = "Escudo ativo. Dois impactos ou sete segundos.";
-    if (run.effect === "smash") announcement.textContent = protectedNow ? "Um impacto restante." : "Escudo esgotado.";
+    if (run.effect === "smash") announcement.textContent = run.shieldCharges ? "Um impacto restante." : "Escudo esgotado.";
     const progress = "Bilhetes " + run.stamps.length + "/3";
     if (ticketProgress.textContent !== progress) ticketProgress.textContent = progress;
     if (run.event === "card") {
@@ -182,23 +203,30 @@
     hintAnnouncement.textContent = message;
   }
 
+  const powerHints = { shield: "Escudo", sword: "Espada", magnet: "Superímã", giant: "Gigante 3×" };
+
   function offerHint() {
     if (run.distance < 18) return showNotice("Siga as pepitas");
-    if (run.wagonMode === "inside" || Math.abs(run.playerX - run.lane) > 0.5) return showNotice("");
-
-    // Entities are sorted by distance. A route never takes priority over a hazard.
     let route;
+    let pickup;
+    const aligned = Math.abs(run.playerX - run.lane) <= 0.5;
     for (const item of run.entities) {
       const seconds = (item.z - run.distance) / run.speed;
       if (seconds > 1.35) break;
-      if (seconds <= 0 || item.lane !== run.lane) continue;
-      if (item.kind === "shield") return showNotice("Escudo à frente", "shield");
+      if (seconds <= 0) continue;
+      if (powerHints[item.kind]) {
+        if (item.lane === run.lane || !pickup) pickup = item;
+        continue;
+      }
+      if (!aligned || item.lane !== run.lane) continue;
       const hint = obstacleHints[item.kind];
       if (hint) {
-        if (run.shieldCharges && seconds + 0.12 < run.shieldTime &&
-            (item.kind === "barrier" || item.kind === "crate" || item.kind === "arch")) {
-          return showNotice("Escudo ativo", "shield");
+        if (seconds + .045 < run.giantTime) break;
+        if (run.swordCharges && sim.isBreakable(item.kind)) {
+          if (run.magnetPulse) break;
+          return showNotice("Corte automático", "sword");
         }
+        if (run.shieldCharges && seconds + .12 < run.shieldTime) return showNotice("Escudo ativo", "shield");
         if (seconds > hint.start) return showNotice(hint.preview, hint.phase === "jump" ? "approach" : hint.phase);
         const vertical = item.kind !== "barrier";
         if (seconds < hint.end || (vertical && run.jumpTime !== null)
@@ -207,6 +235,22 @@
       }
       if (!route && routeHints[item.kind]) route = item;
     }
+    if (run.magnetPulse) {
+      const { count, points } = run.magnetPulse;
+      const items = count + (count === 1 ? " item" : " itens");
+      return showNotice("Superímã · " + items + " · +" + numbers.format(points), "magnet");
+    }
+    if (run.giantTime > 0 && run.giantTime <= 1) return showNotice("Voltando ao normal", "giant");
+    if (run.impact?.effect === "slash" && run.impact.age < .42) {
+      return showNotice(run.swordCharges ? "Corte!" : "Último corte", "sword");
+    }
+    if (pickup && (run.wagonMode !== "inside" || run.giantTime)) {
+      const side = pickup.lane - run.lane;
+      const name = powerHints[pickup.kind];
+      const message = side < 0 ? "← " + name : side > 0 ? name + " →" : name + " à frente";
+      return showNotice(message, pickup.kind);
+    }
+    if (run.giantTime > 0 || !aligned || run.wagonMode === "inside") return showNotice("");
     if (route && (!shownRoutes.has(route.kind) || shownRoutes.get(route.kind) === route.id)) {
       shownRoutes.set(route.kind, route.id);
       return showNotice(routeHints[route.kind]);
@@ -265,7 +309,9 @@
     const dt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
     worldSeconds += dt;
+    const previousGiantTime = run.giantTime;
     sim.step(run, dt);
+    if (previousGiantTime > 1 && run.giantTime <= 1) sound.play("shrink");
     if (run.footContact === "landing") landingAt = now;
     sound.update(run, dt, motionPreference.matches);
     if (run.triggeredAction) sound.play(run.triggeredAction);
@@ -283,7 +329,7 @@
 
     renderFrame(now);
     refreshHud();
-    if (run.event === "card" || run.event === "ticket" || run.event === "nugget" || run.event === "diamond") {
+    if (run.effect !== "magnet" && (run.event === "card" || run.event === "ticket" || run.event === "nugget" || run.event === "diamond")) {
       sound.play(run.event);
     }
     offerHint();
@@ -377,7 +423,7 @@
       if (sim.duck(run)) sound.play("duck");
       return;
     }
-    sim.move(run, action === "left" ? -1 : 1);
+    if (sim.move(run, action === "left" ? -1 : 1)) sound.play("lane");
   }
 
   function togglePause() {
