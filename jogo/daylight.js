@@ -6,16 +6,20 @@
     return v * v * (3 - 2 * v);
   }
 
+  // The first lap of the three districts, 470 m, is in full daylight.
+  // Dusk from 600 m, night from 980 m to 1,480 m, morning until 1,840 m.
+  const CYCLE = 2400;
+
   // Distance is frozen by pause. The end and start of the loop share full daylight.
   function phase(distance) {
-    const at = Math.max(distance, 0) % 1200;
-    const dusk = smooth((at - 135) / 285);
-    const dawn = smooth((at - 645) / 270);
+    const at = Math.max(distance, 0) % CYCLE;
+    const dusk = smooth((at - 600) / 380);
+    const dawn = smooth((at - 1480) / 360);
     return {
       night: dusk - dawn,
       evening: 4 * dusk * (1 - dusk),
       morning: 4 * dawn * (1 - dawn),
-      arc: Math.max(0, Math.min(1, (at - 135) / 780)),
+      arc: Math.max(0, Math.min(1, (at - 600) / 1240)),
     };
   }
 
