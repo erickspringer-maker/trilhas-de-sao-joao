@@ -105,6 +105,7 @@
     const miningPanorama = loadPanorama("visual/serra-do-lenheiro.webp");
     const materialAtlas = loadPanorama("visual/pedras-e-materiais.webp");
     const animation = globalThis.TrilhasAnimation.create(ctx, loadPanorama);
+    const figure = globalThis.TrilhasFigure.create(ctx);
     const relics = globalThis.TrilhasRelics.create(ctx, { polygon, line, ellipse, rectangle });
     const powers = globalThis.TrilhasPowers.create(ctx, { polygon, line, ellipse, rectangle, project });
     const daylight = globalThis.TrilhasDaylight.create(ctx);
@@ -1152,45 +1153,6 @@
       ctx.restore();
     }
 
-    function leg(x, swing, behind, airborne, crouching) {
-      const stride = crouching ? 3.4 : 5.5;
-      const heelX = x + swing * stride + (airborne ? (behind ? -6 : 7) : 0);
-      const heelY = crouching ? 53 - Math.abs(swing) * 3 : (behind ? 48 : 52) - Math.abs(swing) * 9 - (airborne ? (behind ? 7 : 12) : 0);
-      const kneeX = x + swing * 3 + (airborne ? 2 : 0) + (crouching ? (behind ? -4 : 8) : 0);
-      const kneeY = crouching ? 39 : 29;
-      const upper = behind ? "#535339" : "#626348";
-      const skin = behind ? "#ae6942" : "#c98754";
-      ctx.lineCap = "round";
-      line([[x, 17], [kneeX, kneeY]], upper, 12);
-      line([[kneeX, kneeY + 1], [heelX, heelY - 2]], skin, 8.3);
-      ctx.save();
-      ctx.translate(heelX, heelY);
-      ctx.rotate(swing * 0.36 + (behind ? -0.15 : 0.1));
-      rectangle(-4.9, -4.4, 10, 10.1, 3.4, "#dfc6a1");
-      rectangle(-4.9, 1.0, 10.3, 4.65, 1.8, "#f3dfbc");
-      line([[-3.4, 3.2], [3.3, 3.2]], "#ab896c", 0.7);
-      ctx.restore();
-    }
-
-    function arm(side, swing, dark, crouching) {
-      const elbow = [side * ((crouching ? 14 : 19) + Math.abs(swing) * 2), 4 + swing * 4];
-      const hand = crouching ? [side * (12 + swing * 2), 19 + swing * 5] : [side * (20 + swing * 4), 12 + swing * 10];
-      ctx.lineCap = "round";
-      line([[side * 10, -10], elbow], dark ? "#914936" : "#b45f43", 9);
-      line([[elbow[0], elbow[1] - 1], hand], dark ? "#aa6641" : "#c58252", 6.05);
-      ellipse(hand[0], hand[1] + 0.9, 3.65, 4.05, dark ? "#ad6b45" : "#c78454", side * 0.18);
-    }
-
-    function hairPuff(x, y) {
-      ellipse(x, y, 8.8, 7.5, "#342b25", x < 0 ? -0.27 : 0.27);
-      for (let i = 0; i < 5; i += 1) {
-        const angle = i * 1.25 + x * 0.2;
-        ellipse(x + Math.sin(angle) * 4.1, y + Math.cos(angle) * 3.7, 3.35, 2.9, i % 2 ? "#443027" : "#4a3429", angle);
-      }
-      ellipse(x * 0.67, y - 2.1, 1.6, 3.3, "#ae704f", x < 0 ? -0.5 : 0.5);
-    }
-
-
     function motionDust(x, y, size, phase, soft) {
       const lift = (Math.sin(phase * 2) + 1) * 0.5;
       for (let index = 0; index < 4; index += 1) {
@@ -1310,7 +1272,7 @@
       return smoothStep(Math.min(age, run.giantTime) / .25);
     }
 
-    function player(run, landing, catchProgress, reducedMotion, seconds) {
+    function player(run, landing, catchProgress, reducedMotion, seconds, character) {
       const elevation = run.elevation ?? 0;
       const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
       // Elevation and clearance can change abruptly at an edge. Their sum stays continuous.
@@ -1322,7 +1284,6 @@
       const swing = Math.sin(phase) * (1 - stumble);
       const airborne = jumpHeight > 2;
       const crouching = (run.ducking || stumble > 0.3) && !airborne;
-      const heightFactor = crouching ? 0.61 : 1;
       const bob = airborne ? 0 : Math.abs(swing) * 1.4;
       const growing = growth(run, reducedMotion);
       const size = Math.min(width * 0.469, height * 0.232) * (1 + openingClose * 0.26) * (1 + 2 * growing);
@@ -1346,63 +1307,26 @@
         powers.wield(run, size, reducedMotion, run.playerX > .54);
         ctx.restore();
       } : null;
-      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand);
-      ctx.restore();
-      if (run.magnetPulse) powers.pull(run, x, y - size * (crouching ? .34 : .58), reducedMotion);
-      if (rendered) return;
-      ctx.save();
-      ctx.translate(x, y - (56 * heightFactor + bob) * s);
-      ctx.scale(s * (crouching ? 1.17 : 1), s * heightFactor);
-      ctx.rotate(lean + (crouching ? 0.10 : 0));
-      leg(-7, swing, true, airborne, crouching);
-      leg(7, -swing, false, airborne, crouching);
-      arm(-1, -swing, true, crouching);
-      arm(1, swing, false, crouching);
-
-      polygon([[-13, 11], [13, 11], [14, 26], [4, 29], [0, 25], [-3, 29], [-14, 26]], "#686549");
-      line([[-10, 24], [-3, 25]], "#91845b", 0.95);
-      line([[6, 25], [12, 23]], "#8a7b56", 0.95);
-      const jacket = ctx.createLinearGradient(-14, -9, 16, 15);
-      jacket.addColorStop(0, "#d6895a");
-      jacket.addColorStop(0.34, "#bd6948");
-      jacket.addColorStop(1, "#914531");
-      polygon([[-9, -15], [9, -15], [15, -8], [15.5, 13], [10, 19], [-10, 18], [-15, 13], [-15, -8]], jacket);
-      line([[-11, -11], [-13, -4], [-12, 8], [-9, 13]], "#e6a47589", 0.82);
-      line([[-13, 14], [-7, 15], [-2, 17], [8, 17]], "#d1835a", 1);
-      line([[-9, -12], [-12, 12]], "#5f5540", 2.65);
-      line([[9, -12], [12, 12]], "#443e2c", 2.65);
-      const backpack = ctx.createLinearGradient(-10, -7, 10, 17);
-      backpack.addColorStop(0, "#8a8d5b");
-      backpack.addColorStop(0.55, "#6b704b");
-      backpack.addColorStop(1, "#4a4d35");
-      rectangle(-11.7, -8, 23.2, 26.1, 4.7, "#3d422e");
-      rectangle(-10.5, -7.3, 20.1, 23.4, 3.65, backpack);
-      rectangle(-9.1, -5.75, 18.5, 15.2, 2.75, "#6e724e");
-      line([[-7.6, -5.6], [5.2, -5.7], [7.2, -5.2]], "#a4a571ab", 0.92);
-      line([[-8, 6], [6, 8], [8.5, 6.6]], "#a79664", 1.04);
-      rectangle(-3.1, 2.8, 6.5, 5.9, 2.65, "#bd9958");
-      ellipse(0.2, 5.5, 1.35, 1.21, "#e8bc72");
-      line([[-7.8, 12], [-3.4, 12.4]], "#807956", 0.78);
-      line([[6.7, 11.7], [7.8, 13.5], [7.5, 15.1]], "#343d2c", 0.88);
-
-      rectangle(-4.4, -25, 8.8, 12.6, 2.8, "#b9784d");
-      ellipse(-0.3, -31, 13.1, 13.5, "#b67a50");
-      ellipse(-12.5, -29.5, 3.3, 4.25, "#b5734a");
-      ellipse(12.3, -29.2, 3.1, 4.2, "#c38252");
-      ellipse(-0.5, -34.4, 14.2, 12.3, "#362b24", -0.035);
-      ellipse(-1.75, -29, 11.8, 8.8, "#3a2d25", 0.04);
-      hairPuff(-13, -25.6);
-      hairPuff(13, -25.3);
-      for (const [hx, hy, angle] of [[-6.2, -40, -0.7], [-2.1, -42, -0.45], [2.7, -41.2, 0.34], [6, -37.9, 0.65], [0, -36.7, 0.26]]) {
-        ellipse(hx, hy, 3.5, 1.35, "#594033", angle);
+      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand, character);
+      if (!rendered) {
+        // No painted sheet yet, or it is still loading.
+        const grip = figure.draw(character.figure, { size, swing, airborne, crouching, lean, bob });
+        if (hand) {
+          ctx.save();
+          ctx.translate(grip[0], grip[1]);
+          powers.wield(run, size, reducedMotion, run.playerX > .54);
+          ctx.restore();
+        }
       }
       ctx.restore();
+      if (run.magnetPulse) powers.pull(run, x, y - size * (crouching ? .34 : .58), reducedMotion);
     }
-
 
     function draw(run, presentation = {}) {
       const { distance } = run;
       const { catchProgress = null, introProgress = null, landing = 0, reducedMotion = false, seconds = 0 } = presentation;
+      // The runner changes the drawing only. Rules never read this choice.
+      const character = globalThis.TrilhasCharacters.byId(presentation.character);
       openingClose = introProgress === null || reducedMotion ? 0 : 1 - smoothStep(introProgress);
       openingPan = width * openingClose * (0.09 - 0.12 * smoothStep((introProgress ?? 0) / 0.74));
       const jumpTravel = catchProgress === null && run.airAction === "jump"
@@ -1470,7 +1394,7 @@
         }
       }
       wolf(run, catchProgress, reducedMotion);
-      player(run, landing, catchProgress, reducedMotion, seconds);
+      player(run, landing, catchProgress, reducedMotion, seconds, character);
       if (run.impact) {
         const [x, y] = project(run.impact.x, 0, run.elevation);
         ctx.save();

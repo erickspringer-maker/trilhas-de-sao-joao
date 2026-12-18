@@ -18,6 +18,8 @@
   <script defer src="skylife.js"></script>
   <script defer src="sceneryfx.js"></script>
   <script defer src="vegetation.js"></script>
+  <script defer src="characters.js"></script>
+  <script defer src="figure.js"></script>
   <script defer src="animation.js"></script>
   <script defer src="obstacles.js"></script>
   <script defer src="daylight.js"></script>
@@ -143,11 +145,13 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.10.1</p>
+        <p class="app-version" id="app-version">Versão 0.11.0</p>
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
           <p class="intro-subtitle">Use a espada, atraia tesouros e vire gigante!</p>
+          <p class="runner-label" id="runner-label">Escolha quem corre</p>
+          <div class="runner-choice" id="runner-choice" role="radiogroup" aria-labelledby="runner-label"></div>
           <div class="intro-actions">
             <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
             <button type="button" class="install-button" id="watch-opening">Ver abertura</button>
@@ -172,7 +176,7 @@
             <ul class="power-guide">
             <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
-            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> triplica o tamanho de Lia. Ela atravessa tudo por 6 s.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> deixa <span data-runner-name>Lia</span> três vezes maior. Nada bloqueia a passagem por 6 s.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
           </ul>
           </details>
@@ -193,7 +197,7 @@
       <section class="panel curtain" id="finished" aria-labelledby="finish-title" hidden>
         <div class="dialog">
           <p class="eyebrow" id="record-label" hidden>Novo recorde</p>
-          <h2 id="finish-title">O guará alcançou Lia</h2>
+          <h2 id="finish-title">O guará alcançou <span data-runner-name>Lia</span></h2>
           <dl class="results">
             <div><dt>Pontos</dt><dd id="result-score">0</dd></div>
             <div><dt>Distância</dt><dd id="result-distance">0 m</dd></div>
@@ -223,7 +227,7 @@
         <ul class="power-guide">
             <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
-            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> triplica o tamanho de Lia. Ela atravessa tudo por 6 s.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> deixa <span data-runner-name>Lia</span> três vezes maior. Nada bloqueia a passagem por 6 s.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
           </ul>
       </section>

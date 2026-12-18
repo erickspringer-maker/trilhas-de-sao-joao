@@ -140,6 +140,41 @@ h1 em { font-weight: 500; }
 .primary-button:hover { background: #ffdb84; }
 .primary-button:active { transform: translateY(2px); box-shadow: 0 2px 0 #a4553c; }
 .primary-button svg { width: 20px; height: 20px; pointer-events: none; }
+.runner-label {
+  margin: 0 0 6px;
+  color: var(--soft);
+  font-size: .73rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.runner-choice {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.runner-option { flex: 1; min-width: 0; cursor: pointer; }
+.runner-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 1px 10px 0 6px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: var(--pane);
+  color: var(--soft);
+  font-weight: 740;
+}
+.runner-card canvas { flex: none; width: 46px; height: 60px; }
+.runner-name { min-width: 0; overflow-wrap: anywhere; }
+.runner-option input:checked + .runner-card {
+  border-color: var(--gold);
+  background: #24484ef2;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1px #f4c45e66;
+}
+.runner-option:hover .runner-card { background: var(--petrol-hover); }
+.runner-option input:focus-visible + .runner-card { outline: 3px solid #fff0b0; outline-offset: 3px; }
 .intro-actions {
   display: flex;
   flex-wrap: wrap;
@@ -523,7 +558,11 @@ noscript { position: absolute; z-index: 5; inset: 12px 12px auto; padding: 10px;
 
 @media (max-height: 580px) and (max-width: 760px) {
   h1 { font-size: clamp(2.2rem, 10vh, 3.3rem); }
-  .intro-subtitle { margin-bottom: 12px; }
+  .intro-subtitle { margin-bottom: 8px; }
+  .runner-label { display: none; }
+  .runner-choice { margin-bottom: 9px; }
+  .runner-card { min-height: 46px; }
+  .runner-card canvas { width: 33px; height: 43px; }
   .intro-content { padding-top: 14px; padding-bottom: max(11px, env(safe-area-inset-bottom)); }
   .touch-controls { inset-block-end: max(6px, env(safe-area-inset-bottom)); }
   .touch-button { min-height: 44px; }

@@ -1,25 +1,29 @@
 (() => {
   "use strict";
 
-  // Atlas positions are measured at the backpack (or the wolf's rib cage)
-  // and at the sole of the supporting foot. Individual drawings have different gutters.
-  const cycle = [[328, 589], [934, 582], [326, 1220], [932, 1197]];
-  const actions = [[170, 821], [471, 758], [782, 819], [1088, 817],
-    [167, 1227], [468, 1220], [791, 1208], [1095, 1227]];
-  // Right fist in the source atlas. Mirrored poses use the opposite grip.
-  const grips = [[411, 182], [1041, 321], [408, 795], [1011, 787],
-    [216, 333], [820, 328], [193, 953], [784, 914]];
-  const actionGrips = [[267, 650], [608, 587], [883, 534], [1181, 719],
-    [276, 1091], [571, 1178], [895, 1170], [1189, 1080]];
+  // The runner's sheets and their anchor tables come from characters.js.
+  // Every runner uses the same grids: 2 × 2 cells of 627 px for the stride,
+  // 4 × 3 cells of 313.5 × 418 px for the moves.
 
+  // Wolf positions are measured at the rib cage and at the supporting paw.
   // Rear view. Register the spine and ears, keeping the paws free to gather.
   const gallop = [[264, 469], [768, 469], [1270, 469], [265, 985], [768, 985], [1270, 985]];
   const flight = [4, 30, 25, -1, -23, 0];
 
   function create(ctx, load) {
-    const runner = load("visual/lia-ciclo.webp");
-    const moves = load("visual/lia-movimentos.webp");
     const wolf = load("visual/guara-reto.webp");
+    const sheets = new Map();
+
+    // Sheets load on first use, so only the chosen runner is fetched.
+    function sheetsOf(character) {
+      if (!character?.atlas) return null;
+      let loaded = sheets.get(character.id);
+      if (!loaded) {
+        loaded = { runner: load(character.atlas.run), moves: load(character.atlas.moves) };
+        sheets.set(character.id, loaded);
+      }
+      return loaded;
+    }
 
     function draw(image, cols, cellWidth, cellHeight, index, origin, scale, lift, lean, flip) {
       if (!image?.naturalWidth) return false;
@@ -34,7 +38,12 @@
       return true;
     }
 
-    function player(run, size, lean, landing, airborne, crouching, reduced, wield) {
+    // False when the runner has no atlas or it is still loading. The caller draws the figure.
+    function player(run, size, lean, landing, airborne, crouching, reduced, wield, character) {
+      const loaded = sheetsOf(character);
+      if (!loaded) return false;
+      const { runner, moves } = loaded;
+      const { cycle, actions, grips, actionGrips } = character.atlas;
       let pose;
       if (airborne) {
         pose = run.airAction === "fall" || run.verticalSpeed < -2.6 ? 2 : run.verticalSpeed > 3 ? 0 : 1;

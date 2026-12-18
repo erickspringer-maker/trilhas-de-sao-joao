@@ -39,6 +39,8 @@
   const stamps = stage.querySelectorAll(".stamp[data-ticket]");
   const numbers = new Intl.NumberFormat("pt-BR");
   const scoreKey = "trilhas-de-sao-joao.best-score";
+  const characterKey = "trilhas-de-sao-joao.character";
+  const characters = globalThis.TrilhasCharacters;
   const mutedKey = "trilhas-de-sao-joao.sound-muted";
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const catchDuration = 920;
@@ -48,6 +50,8 @@
   const storedScore = Number(readSetting(scoreKey));
   let best = Number.isSafeInteger(storedScore) && storedScore > 0 ? storedScore : 0;
   let muted = readSetting(mutedKey) === "true";
+  // The runner changes drawings and texts only. The simulation never sees this choice.
+  let character = characters.byId(readSetting(characterKey));
   let run = sim.createRun(1);
   let view = "intro";
   let frameId = 0;
@@ -88,6 +92,69 @@
     } catch {
       // Storage may be unavailable in private browsing or on some file URLs.
     }
+  }
+
+  function paintPortrait(canvas, runner) {
+    const width = 46;
+    const height = 60;
+    const size = 62;
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    function place() {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.translate(width / 2, height - 3);
+    }
+    place();
+    globalThis.TrilhasFigure.create(ctx).draw(runner.figure, { size, swing: 0.75 });
+    if (!runner.atlas) return;
+    // The painted sheet replaces the figure as soon as it arrives.
+    const sheet = new Image();
+    sheet.addEventListener("load", () => {
+      const scale = size / 622;
+      const [x, y] = runner.atlas.cycle[0];
+      place();
+      ctx.drawImage(sheet, 0, 0, 627, 627, -x * scale, -y * scale, 627 * scale, 627 * scale);
+    });
+    sheet.src = runner.atlas.run;
+  }
+
+  function applyCharacter() {
+    for (const label of document.querySelectorAll("[data-runner-name]")) label.textContent = character.name;
+    for (const option of byId("runner-choice").querySelectorAll("input")) option.checked = option.value === character.id;
+  }
+
+  function buildRunnerChoice() {
+    const group = byId("runner-choice");
+    for (const runner of characters.list) {
+      const option = document.createElement("label");
+      option.className = "runner-option";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "runner";
+      radio.value = runner.id;
+      radio.className = "visually-hidden";
+      radio.addEventListener("change", () => {
+        character = runner;
+        saveSetting(characterKey, runner.id);
+        applyCharacter();
+        renderFrame(performance.now());
+      });
+      const card = document.createElement("span");
+      card.className = "runner-card";
+      const portrait = document.createElement("canvas");
+      portrait.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "runner-name";
+      name.textContent = runner.name;
+      card.append(portrait, name);
+      option.append(radio, card);
+      group.append(option);
+      paintPortrait(portrait, runner);
+    }
+    applyCharacter();
   }
 
   function applyLevels() {
@@ -282,13 +349,14 @@
       catchProgress,
       landing: view === "running" ? Math.max(0, 1 - (now - landingAt) / landingDuration) : 0,
       reducedMotion: motionPreference.matches,
+      character: character.id,
     });
   }
 
   function showResult() {
     setView("finished");
     renderFrame(performance.now());
-    announcement.textContent = "O guará alcançou Lia. " + numbers.format(run.score) + " pontos.";
+    announcement.textContent = "O guará alcançou " + character.name + ". " + numbers.format(run.score) + " pontos.";
   }
 
   function catchFrame(now) {
@@ -370,6 +438,7 @@
       introProgress: progress,
       seconds: worldSeconds,
       reducedMotion: motionPreference.matches,
+      character: character.id,
     });
   }
 
@@ -457,6 +526,7 @@
   });
   soundButton.addEventListener("click", toggleSound);
   refreshSoundButton();
+  buildRunnerChoice();
 
   for (const button of controls.querySelectorAll("[data-action]")) {
     let handledTouch = false;
