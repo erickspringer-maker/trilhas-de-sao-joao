@@ -9,6 +9,26 @@
     Object.freeze({ name: "Galeria do Lenheiro", subtitle: "Vestígios da mineração de ouro" }),
   ]);
 
+  // The route changes where each district ends and which one has more diamonds.
+  // Physics, hazards and scoring are the same on every route. Names and looks live in routes.js.
+  const DEFAULT_ROUTE = "sao-joao";
+  // Where a train runs beside the track, every fourth pass leaves nuggets in the right lane.
+  // The numbers repeat the timetable drawn by train.js, and a test keeps the two together.
+  const ROUTES = Object.freeze({
+    "sao-joao": Object.freeze({
+      cuts: Object.freeze([155, 320, 470]), rich: 2,
+      train: Object.freeze({ first: (24 + 111 * 5) / 1.42, every: 444 / 1.42 }),
+    }),
+    serra: Object.freeze({ cuts: Object.freeze([130, 260, 400, 520]), rich: 2 }),
+  });
+
+  // Corrida is the game as it always was. Passeio is slower, with wider gaps and more shields.
+  const DEFAULT_MODE = "corrida";
+  const MODES = Object.freeze({
+    corrida: Object.freeze({ maxSpeed: 27, gain: 0.014, ease: 1, stretch: 1, shieldFirst: 640, shieldEvery: 390, shieldSpread: 150 }),
+    passeio: Object.freeze({ maxSpeed: 20, gain: 0.010, ease: 0.6, stretch: 1.3, shieldFirst: 420, shieldEvery: 190, shieldSpread: 90 }),
+  });
+
   const MAX_SPEED = 27;
   const SHIELD_SECONDS = 7;
   const SHIELD_CHARGES = 2;
@@ -27,6 +47,13 @@
   const STEP_HEIGHT = 0.085;
   const SURFACE_HALF_WIDTH = 0.46;
   const VIEW_DISTANCE = 190;
+  const DIVE_SPEED = 17;
+  const STUMBLE_SECONDS = 5;
+  const MAX_MULTIPLIER = 5;
+  const REVIVE_COST = 3;
+  const REVIVE_SECONDS = 2;
+  const REVIVE_CLEARANCE = 60;
+  const TRAIN_TRAIL = [-6, -2.5, 1, 4.5, 8, 11.5, 15, 18.5, 22];
   const GROUND = { id: 0, height: 0, wagonId: null, wagonMode: null };
 
   const ARCH = { kind: "arch", length: 2.7, height: 0.91 };
@@ -82,11 +109,23 @@
   ];
   const byDistance = (a, b) => a.z - b.z;
 
-  function districtAt(distance) {
-    const position = distance % 470;
-    if (position < 155) return 0;
-    if (position < 320) return 1;
-    return 2;
+  function rulesOf(route) {
+    return ROUTES[route] ?? ROUTES[DEFAULT_ROUTE];
+  }
+
+  function modeOf(run) {
+    return MODES[run.mode] ?? MODES[DEFAULT_MODE];
+  }
+
+  // Index of the district at this distance. Each route loops over its own cuts.
+  function districtAt(distance, route) {
+    const { cuts } = rulesOf(route);
+    const last = cuts.length - 1;
+    const position = distance % cuts[last];
+    for (let index = 0; index < last; index += 1) {
+      if (position < cuts[index]) return index;
+    }
+    return last;
   }
 
   function random(run) {
@@ -143,11 +182,33 @@
     return lane;
   }
 
+  function isHazard(kind) {
+    return kind === "crate" || kind === "barrier" || kind === "arch" || kind === "gap";
+  }
+
+  // Nuggets left by the passing train. They take no draw from the seeded stream and
+  // their ids come from a separate count, so the generated rows stay exactly the same.
+  function appendTrainTrail(run, start) {
+    for (const offset of TRAIN_TRAIL) {
+      const z = start + offset;
+      const blocked = run.entities.some((item) => item.lane === 1 && isHazard(item.kind)
+        && z > item.z - 1.6 && z < item.z + (item.length ?? 0) + 1.6);
+      if (blocked) continue;
+      run.entities.push({
+        id: run.nextGift, z, kind: "nugget", lane: 1, bonus: start,
+        elevation: surfaceAt(run.entities, z, 1).height,
+      });
+      run.nextGift -= 1;
+    }
+    run.entities.sort(byDistance);
+  }
+
   function appendRows(run) {
     const previousCount = run.entities.length;
+    const mode = modeOf(run);
     while (run.nextRow < run.distance + VIEW_DISTANCE) {
       const z = run.nextRow;
-      const intensity = difficultyAt(z);
+      const intensity = difficultyAt(z) * mode.ease;
       const safeLane = chooseLane(run, intensity);
       const otherLanes = LANES.filter((lane) => lane !== safeLane);
       if (random(run) < 0.5) otherLanes.reverse();
@@ -157,7 +218,7 @@
 
       const ticket = STAMP_TYPES[run.nextStamp];
       const pattern = random(run);
-      const diamondInterval = districtAt(z) === 2 ? 4 : 6;
+      const diamondInterval = districtAt(z, run.route) === rulesOf(run.route).rich ? 4 : 6;
       const diamondRow = run.generatedRows % diamondInterval === 2;
       const wagonChance = 0.15 - intensity * 0.085;
       const rampChance = wagonChance + 0.13 - intensity * 0.08;
@@ -185,7 +246,7 @@
           lane: otherLanes[1], base: z,
           positions: [wagon.ascent + 2, wagon.ascent + 5, middle - z - 2.6, middle - z + 3.2, middle - z + 6.4],
         });
-        run.nextRow += wagon.length + 15 + random(run) * 6;
+        run.nextRow += (wagon.length + 15 + random(run) * 6) * mode.stretch;
       } else if (pattern < rampChance) {
         append(run, { z, lane: safeLane, ...RAMP });
         const first = appendSideObstacle(run, z + 3, otherLanes[0]);
@@ -196,7 +257,7 @@
           diamondIndex: diamondRow ? 2 : -1,
         });
         appendTrail(run, { lane: otherLanes[1], base: z, positions: [5.0, 8.0, 11.5, 15.0] });
-        run.nextRow += RAMP.length + 13 + random(run) * 4;
+        run.nextRow += (RAMP.length + 13 + random(run) * 4) * mode.stretch;
       } else if (pattern < rampChance + 0.15 - intensity * 0.07) {
         append(run, { z, lane: otherLanes[0], ...PLATFORM });
         appendObstacle(run, z, otherLanes[1]);
@@ -206,7 +267,7 @@
           lane: safeLane, base: z, positions: [2.0, 4.4, 7.0, 13.0], diamondIndex: diamondRow ? 2 : -1,
         });
         appendTrail(run, { lane: otherLanes[0], base: z, positions: [2.8, 3.9], elevation: PLATFORM.height });
-        run.nextRow += 22 + random(run) * 6;
+        run.nextRow += (22 + random(run) * 6) * mode.stretch;
       } else {
         const pair = random(run) < 0.36 + intensity * 0.64;
         // Mix lateral sequences with rows that can be cleared by jumping/ducking.
@@ -220,7 +281,7 @@
           diamondIndex: diamondRow ? 3 : -1,
         });
         // At least 12.3 m after a gap vs 7.72 m for a double move at full speed.
-        run.nextRow += 23 - 7 * intensity + random(run) * (7 - 4 * intensity);
+        run.nextRow += (23 - 7 * intensity + random(run) * (7 - 4 * intensity)) * mode.stretch;
       }
       // Keep shield placement and the seeded obstacle stream unchanged.
       // New powers rotate on separate rows, always beyond another magnet's reach.
@@ -232,7 +293,7 @@
           if (pickup.kind === "nugget" && !pickup.elevation) {
             if (shieldRow) {
               pickup.kind = "shield";
-              run.nextShield = z + 390 + 150 * random(run);
+              run.nextShield = z + mode.shieldEvery + mode.shieldSpread * random(run);
             } else {
               pickup.kind = POWER_CYCLE[run.powerIndex];
               run.powerIndex = (run.powerIndex + 1) % POWER_CYCLE.length;
@@ -246,10 +307,19 @@
       run.generatedRows += 1;
     }
     if (run.entities.length !== previousCount) run.entities.sort(byDistance);
+    // Every row that starts before nextRow exists by now, so the trail can sit on top of them.
+    const train = rulesOf(run.route).train;
+    while (train && run.nextTrain + TRAIN_TRAIL[TRAIN_TRAIL.length - 1] < run.nextRow) {
+      appendTrainTrail(run, run.nextTrain);
+      run.nextTrain += train.every;
+    }
   }
 
-  function createRun(seed) {
+  function createRun(seed, options = {}) {
+    const mode = MODES[options.mode] ? options.mode : DEFAULT_MODE;
     const run = {
+      route: ROUTES[options.route] ? options.route : DEFAULT_ROUTE,
+      mode,
       distance: 0,
       speed: 13,
       lane: 0,
@@ -289,7 +359,7 @@
       lastLane: -1,
       shieldTime: 0,
       shieldCharges: 0,
-      nextShield: 640,
+      nextShield: MODES[mode].shieldFirst,
       nextPower: 410,
       powerIndex: 0,
       swordCharges: 0,
@@ -299,7 +369,17 @@
       effect: null,
       nextStamp: 2,
       generatedRows: 0,
+      diving: false,
+      stumbleTime: 0,
+      multiplier: 1,
+      bonusDistance: 0,
+      diamondsSpent: 0,
+      revived: false,
+      reviveTime: 0,
+      nextGift: -1,
+      nextTrain: 0,
     };
+    run.nextTrain = rulesOf(run.route).train?.first ?? Infinity;
 
     OPENING.forEach((entity) => append(run, entity));
     OPENING_TREASURES.forEach((trail) => appendTrail(run, trail));
@@ -344,9 +424,18 @@
     return true;
   }
 
+  // Ducking in the air drops the runner fast. She rolls as soon as she lands.
+  function dive(run) {
+    if (run.diving) return false;
+    clearInput(run);
+    run.diving = true;
+    run.verticalSpeed = Math.min(run.verticalSpeed, -DIVE_SPEED);
+    return true;
+  }
+
   function duck(run) {
     if (run.ended || run.ducking) return false;
-    if (run.jumpTime !== null) return bufferAction(run, "duck");
+    if (run.jumpTime !== null) return dive(run);
     run.ducking = true;
     run.duckTime = SLIDE_SECONDS;
     return true;
@@ -370,6 +459,7 @@
     if (!run.stamps.includes(ticket)) run.stamps.push(ticket);
     if (run.stamps.length === STAMP_TYPES.length) {
       run.cards += 1;
+      run.multiplier = Math.min(MAX_MULTIPLIER, run.multiplier + 1);
       run.stamps.length = 0;
       run.event = "card";
     } else if (run.event !== "card") {
@@ -386,7 +476,7 @@
   }
 
   function pickupPoints(run) {
-    return run.tickets * 25 + run.cards * 150 + run.nuggets * 5 + run.diamonds * 40;
+    return run.tickets * 25 + run.cards * 150 + run.nuggets * 5 + (run.diamonds - run.diamondsSpent) * 40;
   }
 
   function collect(run, item) {
@@ -445,6 +535,7 @@
     } else if (run.shieldCharges) {
       run.shieldCharges -= 1;
       if (!run.shieldCharges) run.shieldTime = 0;
+      run.multiplier = Math.max(1, run.multiplier - 1);
       effect = "smash";
     } else return false;
     if (run.effect !== "magnet") run.effect = effect;
@@ -452,9 +543,45 @@
     return true;
   }
 
-  function collide(run, item) {
-    if (absorb(run, item.kind)) item.collected = true;
+  // A side contact costs the stride, not the run: the runner bounces back to the lane she
+  // came from and the guará closes in. A second one before it falls back ends the run.
+  function stumble(run, beforeX) {
+    run.lane = run.playerX > beforeX ? Math.floor(beforeX + 1e-9) : Math.ceil(beforeX - 1e-9);
+    run.playerX = beforeX;
+    run.stumbleTime = STUMBLE_SECONDS;
+    run.multiplier = Math.max(1, run.multiplier - 1);
+    if (run.effect !== "magnet") run.effect = "stumble";
+  }
+
+  // beforeX is where the runner was before this step's sideways move. The contact is
+  // lateral when it would not have happened from there.
+  function collide(run, item, reach, beforeX) {
+    if (run.reviveTime > 0 || absorb(run, item.kind)) item.collected = true;
+    else if (!run.stumbleTime && Math.abs(item.lane - beforeX) > reach) stumble(run, beforeX);
     else hit(run);
+  }
+
+  function canRevive(run) {
+    return run.ended && !run.revived && run.diamonds - run.diamondsSpent >= REVIVE_COST;
+  }
+
+  // Once a run, diamonds buy a second chance: a clear track ahead and a short protection.
+  function revive(run) {
+    if (!canRevive(run)) return false;
+    run.diamondsSpent += REVIVE_COST;
+    run.revived = true;
+    run.ended = false;
+    run.event = null;
+    run.reviveTime = REVIVE_SECONDS;
+    run.stumbleTime = 0;
+    run.diving = false;
+    run.lane = Math.round(run.playerX);
+    run.entities = run.entities.filter((item) => !isHazard(item.kind)
+      || item.z + (item.length ?? 0) < run.distance - 1 || item.z > run.distance + REVIVE_CLEARANCE);
+    stopDucking(run);
+    land(run, surfaceAt(run.entities, run.distance, run.playerX));
+    run.score = Math.floor(run.distance + run.bonusDistance) + pickupPoints(run);
+    return true;
   }
 
   function hit(run) {
@@ -505,6 +632,16 @@
     run.jumpTime = null;
     run.airAction = null;
     run.verticalSpeed = 0;
+    if (run.diving) {
+      run.diving = false;
+      run.ducking = true;
+      run.duckTime = SLIDE_SECONDS;
+    }
+  }
+
+  // True when this surface stands as a wall in front of the runner's feet.
+  function blocks(run, surface) {
+    return surface.id !== run.supportId && surface.height - (run.elevation + run.jumpHeight) > STEP_HEIGHT;
   }
 
   function updateHeight(run, surface, dt) {
@@ -517,7 +654,7 @@
         return;
       }
       if (rise > 0) {
-        if (absorb(run, "surface")) land(run, surface);
+        if (run.reviveTime > 0 || absorb(run, "surface")) land(run, surface);
         else hit(run);
         return;
       }
@@ -546,7 +683,7 @@
         land(run, surface);
         return contactTime;
       }
-      if (absorb(run, "surface")) land(run, surface);
+      if (run.reviveTime > 0 || absorb(run, "surface")) land(run, surface);
       else hit(run);
       return;
     }
@@ -555,7 +692,7 @@
     run.jumpHeight = feet - surface.height;
   }
 
-  function checkEntities(run, oldDistance) {
+  function checkEntities(run, oldDistance, beforeX) {
     const feet = run.elevation + run.jumpHeight;
     // Clear a touched hazard even mid-jump so a power ending inside cannot hit twice.
     for (const entity of run.entities) {
@@ -587,16 +724,16 @@
         }
         case "arch":
           if (laneDistance <= 0.44 && oldDistance <= entity.z + entity.length + 0.20 &&
-              run.distance >= entity.z - 0.20 && (giant || !run.ducking || feet + SLIDE_HEIGHT > entity.height)) collide(run, entity);
+              run.distance >= entity.z - 0.20 && (giant || !run.ducking || feet + SLIDE_HEIGHT > entity.height)) collide(run, entity, 0.44, beforeX);
           break;
         case "gap":
           if (laneDistance <= SURFACE_HALF_WIDTH && run.distance > entity.z + (giant ? 0 : 0.12) &&
-              run.distance < entity.z + entity.length - 0.12 && (giant || feet < 0.14)) collide(run, entity);
+              run.distance < entity.z + entity.length - 0.12 && (giant || feet < 0.14)) collide(run, entity, SURFACE_HALF_WIDTH, beforeX);
           break;
         case "crate":
         case "barrier":
           if (laneDistance <= 0.42 && entity.z >= oldDistance - 0.9 &&
-              entity.z <= run.distance + 0.9 && (giant || entity.kind === "barrier" || feet < 0.62)) collide(run, entity);
+              entity.z <= run.distance + 0.9 && (giant || entity.kind === "barrier" || feet < 0.62)) collide(run, entity, 0.42, beforeX);
           break;
       }
 
@@ -639,7 +776,9 @@
       run.wolfX = run.playerX;
       run.wolfVelocity = 0;
     }
-    const lag = 1.88 + 0.19 * Math.sin(run.distance * 0.057) + 0.095 * (run.speed - 13) / (MAX_SPEED - 13);
+    // After a stumble the guará runs at the runner's heels until the time is up.
+    const lag = run.stumbleTime > 0 ? 0.92
+      : 1.88 + 0.19 * Math.sin(run.distance * 0.057) + 0.095 * (run.speed - 13) / (MAX_SPEED - 13);
     run.wolfLag += (lag - run.wolfLag) * Math.min(dt * 4.0, 1);
     const surface = surfaceAt(run.entities, run.distance - run.wolfLag, run.wolfX);
     // A short settling motion also softens the change when the wolf leaves a wagon edge.
@@ -660,7 +799,10 @@
     }
     if (run.magnetPulse && (run.magnetPulse.age += dt) >= 1.15 - 1e-9) run.magnetPulse = null;
     if (run.impact && (run.impact.age += dt) >= 0.48) run.impact = null;
+    if (run.stumbleTime > 0) run.stumbleTime = Math.max(0, run.stumbleTime - dt);
+    if (run.reviveTime > 0) run.reviveTime = Math.max(0, run.reviveTime - dt);
     const oldDistance = run.distance;
+    const beforeX = run.playerX;
     const laneChange = run.lane - run.playerX;
     const shift = Math.sign(laneChange) * Math.min(Math.abs(laneChange), LANE_SPEED * dt);
     run.playerX += shift;
@@ -670,7 +812,10 @@
 
     const meters = run.speed * dt;
     run.distance += meters;
-    run.speed = Math.min(MAX_SPEED, 13 + run.distance * 0.014);
+    // Each full card makes the metres worth more. The extra is kept apart from the distance.
+    run.bonusDistance += meters * (run.multiplier - 1);
+    const mode = modeOf(run);
+    run.speed = Math.min(mode.maxSpeed, 13 + run.distance * mode.gain);
 
     if (run.ducking) {
       run.duckTime -= dt;
@@ -678,13 +823,21 @@
     }
     if (run.distance + 30 >= run.nextRow) appendRows(run);
 
-    const surface = surfaceAt(run.entities, run.distance, run.playerX);
+    let surface = surfaceAt(run.entities, run.distance, run.playerX);
+    // Stepping sideways into the flank of a ramp, a platform or a wagon is a stumble.
+    if (shift && !run.stumbleTime && !run.reviveTime && !run.giantTime && !run.shieldCharges && blocks(run, surface)) {
+      const prior = surfaceAt(run.entities, run.distance, beforeX);
+      if (!blocks(run, prior)) {
+        stumble(run, beforeX);
+        surface = prior;
+      }
+    }
     run.wagonId = surface.wagonId;
     run.wagonMode = surface.wagonMode;
     if (run.wagonMode === "inside" && !run.giantTime) run.lane = surface.lane;
 
     const contactTime = updateHeight(run, surface, dt);
-    if (!run.ended) checkEntities(run, oldDistance);
+    if (!run.ended) checkEntities(run, oldDistance, beforeX);
     if (!run.ended) {
       advanceGait(run, dt, contactTime !== undefined);
       updateInput(run, contactTime ?? dt);
@@ -703,7 +856,7 @@
     const substep = dt / substeps;
     for (let i = 0; i < substeps && !run.ended; i += 1) advance(run, substep);
 
-    run.score = Math.floor(run.distance) + pickupPoints(run);
+    run.score = Math.floor(run.distance + run.bonusDistance) + pickupPoints(run);
     run.entities = run.entities.filter((entity) =>
       !entity.collected && entity.z + (entity.length ?? 0) >= run.distance - 8);
     appendRows(run);
@@ -711,7 +864,8 @@
   }
 
   globalThis.TrilhasSim = Object.freeze({
-    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, difficultyAt, isBreakable,
-    DISTRICTS, SHIELD_SECONDS, SHIELD_CHARGES, SWORD_CHARGES, GIANT_SECONDS, PICKUP_RANGE,
+    createRun, step, move, jump, duck, clearInput, advanceGait, districtAt, difficultyAt, isBreakable, canRevive, revive,
+    DISTRICTS, ROUTES, DEFAULT_ROUTE, MODES, DEFAULT_MODE, SHIELD_SECONDS, SHIELD_CHARGES, SWORD_CHARGES, GIANT_SECONDS, PICKUP_RANGE,
+    STUMBLE_SECONDS, MAX_MULTIPLIER, REVIVE_COST, REVIVE_SECONDS,
   });
 })();

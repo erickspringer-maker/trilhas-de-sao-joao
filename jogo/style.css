@@ -175,6 +175,46 @@ h1 em { font-weight: 500; }
 }
 .runner-option:hover .runner-card { background: var(--petrol-hover); }
 .runner-option input:focus-visible + .runner-card { outline: 3px solid #fff0b0; outline-offset: 3px; }
+.route-choice {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+.route-option { flex: 1; min-width: 0; cursor: pointer; }
+.mode-choice .route-card { min-height: 34px; font-size: .8rem; }
+.mode-choice .route-card small { color: var(--soft); font-size: .72rem; font-weight: 600; }
+.revive-button { margin-bottom: 11px; background: linear-gradient(150deg, #d6f6ff, #8fdcf0 68%); border-color: #e2fbff; box-shadow: 0 4px 0 #2f6f86; }
+.revive-button:hover { background: #a8e6f6; }
+.revive-button:active { box-shadow: 0 2px 0 #2f6f86; }
+.route-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: var(--pane);
+  color: var(--soft);
+  font-size: .86rem;
+  font-weight: 740;
+  line-height: 1.15;
+  text-align: center;
+}
+.route-card svg { flex: none; width: 19px; height: 19px; }
+.route-option input:checked + .route-card {
+  border-color: var(--gold);
+  background: #24484ef2;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1px #f4c45e66;
+}
+.route-option:hover .route-card { background: var(--petrol-hover); }
+.route-option input:focus-visible + .route-card { outline: 3px solid #fff0b0; outline-offset: 3px; }
+/* The Serra has no painted cover yet: the opening shows the trail itself. */
+.stage[data-view="intro"][data-route="serra"] #world { visibility: visible; }
+.stage[data-route="serra"] .cover { visibility: hidden; }
+.stage[data-view="intro"][data-route="serra"] .eyebrow { text-shadow: 0 1px 2px #0b1c20, 0 0 9px #0b1c20; }
 .intro-actions {
   display: flex;
   flex-wrap: wrap;
@@ -476,6 +516,17 @@ kbd {
 }
 .opening-skip svg { width: 17px; height: 17px; }
 .score { display: flex; align-items: center; gap: 9px; }
+.multiplier {
+  align-self: center;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: var(--gold);
+  color: #2f2119;
+  font-size: .82rem;
+  font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 .treasure-totals { display: grid; gap: 3px; padding-left: 7px; border-left: 1px solid var(--edge); }
 .treasure-count { display: flex; align-items: center; gap: 3px; line-height: 1; font-size: .73rem; font-variant-numeric: tabular-nums; }
 .treasure-count svg { width: 13px; height: 13px; flex: none; }
@@ -520,6 +571,9 @@ kbd {
 .mixer input:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .mixer span { text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
 #enable-audio { grid-column: 1 / -1; color: var(--jade); margin-top: 0; }
+.vibration-option { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .86rem; }
+.vibration-option[hidden] { display: none; }
+.mixer .vibration-option input { flex: none; width: 22px; height: 22px; touch-action: auto; }
 .dialog .eyebrow { margin-bottom: 8px; }
 .dialog h2 { margin-bottom: 18px; font: 500 clamp(1.7rem, 7vw, 2.3rem)/1.05 var(--serif); }
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 13px 0 15px; margin: 0 0 14px; border-block: 1px solid var(--edge); }
@@ -560,6 +614,10 @@ noscript { position: absolute; z-index: 5; inset: 12px 12px auto; padding: 10px;
   h1 { font-size: clamp(2.2rem, 10vh, 3.3rem); }
   .intro-subtitle { margin-bottom: 8px; }
   .runner-label { display: none; }
+  .route-choice { margin-bottom: 6px; }
+  .route-card, .mode-choice .route-card { min-height: 31px; font-size: .78rem; }
+  .mode-choice .route-card small { display: none; }
+  .intro-subtitle { display: none; }
   .runner-choice { margin-bottom: 9px; }
   .runner-card { min-height: 46px; }
   .runner-card canvas { width: 33px; height: 43px; }

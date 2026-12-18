@@ -1,6 +1,33 @@
 (() => {
   "use strict";
 
+  // Wood in town, stone slabs on the trail. Same shapes and the same warning marks.
+  const DECKS = {
+    wood: {
+      ramp: [
+        { side: "#80654a", shade: "#563d30", top: "#b18055" },
+        { side: "#805637", shade: "#593d2d", top: "#c49a68" },
+        { side: "#705239", shade: "#503b30", top: "#956c49" },
+      ],
+      marker: "#442918", seam: "#60453290", gleam: "#e9bd886e", light: "#e9b478", dark: "#4e372d",
+      platform: { side: "#65493a", shade: "#3f352a", top: "#a98260" },
+      plank: ["#604433", "#d8ac79"],
+      front: ["#593c2d", "#976441", "#574132", "#bb8d5e", "#d7a77c"],
+      edge: "#dfb68c",
+    },
+    stone: {
+      ramp: [
+        { side: "#8d837b", shade: "#5f5753", top: "#b9aea3" },
+        { side: "#8a8078", shade: "#5d5551", top: "#cbbfb3" },
+        { side: "#7d746d", shade: "#565050", top: "#a59b92" },
+      ],
+      marker: "#3f3936", seam: "#5a524e90", gleam: "#efe6da6e", light: "#e9ded0", dark: "#4c4643",
+      platform: { side: "#6f6660", shade: "#4a4441", top: "#b5aa9f" },
+      plank: ["#5c5450", "#ddd2c5"],
+      front: ["#5a524d", "#928880", "#514a46", "#b7aca1", "#d6cabd"],
+      edge: "#e4d9cc",
+    },
+  };
   const REACH = 8.6;
   const CAMERA_FOLLOW = 0.28;
   const CAMERA_LEAN = 0.022;
@@ -37,6 +64,8 @@
     // Measures shared with the scene module. publish() refreshes them.
     const view = {};
     let scene;
+    const scenes = {};
+    let sceneKit;
     const skyLife = globalThis.TrilhasSky?.create(ctx);
     const sceneryFx = globalThis.TrilhasSceneryFx?.create(ctx, project);
 
@@ -57,11 +86,16 @@
     const powers = globalThis.TrilhasPowers.create(ctx, { polygon, line, ellipse, rectangle, project });
     const daylight = globalThis.TrilhasDaylight.create(ctx);
     let night = 0;
-    const symbols = {};
-    for (const [kind, icon] of [["station", "train"], ["town", "town"], ["mine", "mine"]]) {
-      const d = document.querySelector("#ic-" + icon + " path").getAttribute("d");
-      symbols[kind] = new Path2D(d);
+    // Stamp drawings of every trail, by route and by the ticket id the rules use.
+    const stampSets = {};
+    for (const route of globalThis.TrilhasRoutes.list) {
+      stampSets[route.id] = {};
+      for (const { ticket: kind, icon } of route.stamps) {
+        const d = document.querySelector("#ic-" + icon + " path").getAttribute("d");
+        stampSets[route.id][kind] = new Path2D(d);
+      }
     }
+    let symbols = stampSets[globalThis.TrilhasSim.DEFAULT_ROUTE];
 
     function materialTile(index) {
       if (!materialAtlas?.naturalWidth) return null;
@@ -96,7 +130,7 @@
       shade.addColorStop(0.58, "#21191100");
       shade.addColorStop(1, "#18233847");
       publish();
-      scene?.resize();
+      for (const made of Object.values(scenes)) made.resize();
     }
 
     function publish() {
@@ -246,10 +280,18 @@
       polygon([project(side, far, bottom), project(side, near, bottom), project(side, near, top), project(side, far, top)], color);
     }
 
-    const obstacles = globalThis.TrilhasObstacles.create(ctx, {
+    const obstacleKit = {
       project, polygon, line, rectangle, ellipse, trackFace, sidePanel, panel, laneLimits, stonePier,
       meter: () => meter,
-    });
+    };
+    const obstacleLooks = {
+      city: globalThis.TrilhasObstacles.create(ctx, obstacleKit),
+      trail: globalThis.TrilhasObstacles.create(ctx, obstacleKit, "trail"),
+    };
+    // Looks chosen by the scene of the current route. Sizes and positions never change.
+    let obstacles = obstacleLooks.city;
+    let deck = DECKS.wood;
+    let cars = wagons;
 
     function ticket(type, phase) {
       ellipse(0, 1, 12, 3.6, "#5b402b65");
@@ -340,14 +382,14 @@
       const [left, right] = laneLimits(item, 0.042);
       const plateau = start + item.length - item.descent;
       const sections = [
-        [start, start + item.ascent, 0, item.height, { side: "#80654a", shade: "#563d30", top: "#b18055" }],
-        [start + item.ascent, plateau, item.height, item.height, { side: "#805637", shade: "#593d2d", top: "#c49a68" }],
-        [plateau, start + item.length, item.height, 0, { side: "#705239", shade: "#503b30", top: "#956c49" }],
+        [start, start + item.ascent, 0, item.height, deck.ramp[0]],
+        [start + item.ascent, plateau, item.height, item.height, deck.ramp[1]],
+        [plateau, start + item.length, item.height, 0, deck.ramp[2]],
       ];
       // Edge markers identify the sides that do not accept a late lane change.
       for (const side of [left, right - 0.024]) {
         if (start + item.ascent > -3.9)
-          trackFace(side, side + 0.024, Math.max(start, -3.9), start + item.ascent, 0, item.height, "#442918");
+          trackFace(side, side + 0.024, Math.max(start, -3.9), start + item.ascent, 0, item.height, deck.marker);
       }
       const clipping = -4.38;
       for (let index = sections.length - 1; index >= 0; index -= 1) {
@@ -358,15 +400,15 @@
         deckPiece(left, right, near, far, heightAt(near), h2, palette);
         for (let depth = far - 0.09; depth > near; depth -= 0.61) {
           const floor = heightAt(depth);
-          line([project(left + 0.012, depth, floor + 0.026), project(right - 0.012, depth, floor + 0.026)], "#60453290", 0.9);
+          line([project(left + 0.012, depth, floor + 0.026), project(right - 0.012, depth, floor + 0.026)], deck.seam, 0.9);
           const seam = Math.min(far, depth + 0.05);
           line([project(left + 0.018, seam, heightAt(seam) + 0.026),
-            project(right - 0.018, seam, heightAt(seam) + 0.026)], "#e9bd886e", 0.83);
+            project(right - 0.018, seam, heightAt(seam) + 0.026)], deck.gleam, 0.83);
         }
         line([project(left + 0.009, near, heightAt(near) + 0.045),
-          project(left + 0.009, far, h2 + 0.045)], "#e9b478", 1.45);
+          project(left + 0.009, far, h2 + 0.045)], deck.light, 1.45);
         line([project(right - 0.009, near, heightAt(near) + 0.045),
-          project(right - 0.009, far, h2 + 0.045)], "#4e372d", 1.42);
+          project(right - 0.009, far, h2 + 0.045)], deck.dark, 1.42);
         const middle = (entry + far) * 0.5;
         if (index === 0) {
           for (const edge of [left, right - 0.038]) {
@@ -387,24 +429,24 @@
       if (far <= near) return;
       const [left, right] = laneLimits(item, 0.049);
       const top = item.height;
-      deckPiece(left, right, near, far, top, top, { side: "#65493a", shade: "#3f352a", top: "#a98260" });
+      deckPiece(left, right, near, far, top, top, deck.platform);
       for (let depth = far - 0.12; depth > near; depth -= 0.59) {
-        line([project(left + 0.012, depth, top + 0.025), project(right - 0.012, depth, top + 0.025)], "#604433", 1.04);
-        line([project(left + 0.028, depth + 0.045, top + 0.031), project(right - 0.023, depth + 0.045, top + 0.031)], "#d8ac79", 0.9);
+        line([project(left + 0.012, depth, top + 0.025), project(right - 0.012, depth, top + 0.025)], deck.plank[0], 1.04);
+        line([project(left + 0.028, depth + 0.045, top + 0.031), project(right - 0.023, depth + 0.045, top + 0.031)], deck.plank[1], 0.9);
       }
       if (entry >= -4.38) {
-        panel(left, right, near, 0, top, "#593c2d");
-        panel(left + 0.046, right - 0.047, near - 0.003, 0.08, top - 0.055, "#976441");
+        panel(left, right, near, 0, top, deck.front[0]);
+        panel(left + 0.046, right - 0.047, near - 0.003, 0.08, top - 0.055, deck.front[1]);
         for (const fraction of [0.36, 0.67]) {
           const height = top * fraction;
-          line([project(left, near, height), project(right, near, height)], "#574132", 1.3);
+          line([project(left, near, height), project(right, near, height)], deck.front[2], 1.3);
         }
         for (const edge of [left, right - 0.078]) {
-          panel(edge, edge + 0.078, near - 0.008, 0.02, top, "#bb8d5e");
+          panel(edge, edge + 0.078, near - 0.008, 0.02, top, deck.front[3]);
         }
-        panel(left, right, near - 0.013, Math.max(0.058, top - 0.13), top + 0.042, "#d7a77c");
+        panel(left, right, near - 0.013, Math.max(0.058, top - 0.13), top + 0.042, deck.front[4]);
       }
-      line([project(left, near, top + 0.025), project(left, far, top + 0.025)], "#dfb68c", 1.43);
+      line([project(left, near, top + 0.025), project(left, far, top + 0.025)], deck.edge, 1.43);
       const middle = (entry + far) * 0.5;
       if (middle > near) climbingArrow(item.lane, middle, top, true);
     }
@@ -429,7 +471,9 @@
         return;
       }
       const depth = item.z - distance;
-      const [x, y, factor] = project(item.lane, depth, item.elevation ?? 0);
+      // Drawing only: the nuggets left by the train drop into place as they come near.
+      const drop = item.bonus && !reducedMotion ? Math.max(0, depth - 14) * 0.11 : 0;
+      const [x, y, factor] = project(item.lane, depth, (item.elevation ?? 0) + drop);
       const s = meter * factor / 34;
       ctx.save();
       ctx.translate(x, y);
@@ -596,33 +640,94 @@
       if (!airborne && !run.ended) motionDust(x, floor, 24 * s, phase, elevation > 0.1);
       const flank = run.playerX < -0.6 ? 1 : -1;
       const lean = run.lean * (reducedMotion ? 0.043 : 0.103) * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
-      ctx.save();
-      ctx.translate(x, y);
-      if (run.giantTime) powers.giantFeet(size, seconds, reducedMotion);
-      else if (run.shieldCharges > 0) relics.aura(size, crouching, seconds, reducedMotion);
-      // Keep the path and upcoming pickups visible through the giant.
-      ctx.globalAlpha *= 1 - .31 * growing;
-      const armed = !run.giantTime && !run.ended && (run.swordCharges > 0 || run.impact?.effect === "slash");
-      const hand = armed ? (dx, dy) => {
-        ctx.save();
-        ctx.rotate(lean);
-        ctx.translate(dx, dy);
-        powers.wield(run, size, reducedMotion, run.playerX > .54);
-        ctx.restore();
-      } : null;
-      const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand, character);
-      if (!rendered) {
-        // No painted sheet yet, or it is still loading.
-        const grip = figure.draw(character.figure, { size, swing, airborne, crouching, lean, bob });
-        if (hand) {
+      if (growing > 0) {
+        // The giant is solid with a bright outline. Only over the track ahead she turns
+        // to glass, so tickets and hazards stay readable for the whole power.
+        const lanes = [project(-1.56, 0.4), project(1.56, 0.4), project(1.56, 150), project(-1.56, 150)];
+        const trace = () => {
+          ctx.moveTo(lanes[0][0], lanes[0][1]);
+          for (const [px, py] of lanes.slice(1)) ctx.lineTo(px, py);
+          ctx.closePath();
+        };
+        for (const glass of [false, true]) {
           ctx.save();
-          ctx.translate(grip[0], grip[1]);
+          ctx.beginPath();
+          if (!glass) ctx.rect(0, 0, width, height);
+          trace();
+          ctx.clip("evenodd");
+          if (glass) ctx.globalAlpha *= 1 - 0.62 * growing;
+          ctx.shadowColor = "#fff1b8";
+          ctx.shadowBlur = size * 0.035 * growing;
+          body();
+          ctx.restore();
+        }
+      } else body();
+      if (run.magnetPulse) powers.pull(run, x, y - size * (crouching ? .34 : .58), reducedMotion);
+
+      function body() {
+        ctx.save();
+        ctx.translate(x, y);
+        if (run.giantTime) powers.giantFeet(size, seconds, reducedMotion);
+        else if (run.shieldCharges > 0) relics.aura(size, crouching, seconds, reducedMotion);
+        const armed = !run.giantTime && !run.ended && (run.swordCharges > 0 || run.impact?.effect === "slash");
+        const hand = armed ? (dx, dy) => {
+          ctx.save();
+          ctx.rotate(lean);
+          ctx.translate(dx, dy);
           powers.wield(run, size, reducedMotion, run.playerX > .54);
           ctx.restore();
+        } : null;
+        const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand, character);
+        if (!rendered) {
+          // No painted sheet yet, or it is still loading.
+          const grip = figure.draw(character.figure, { size, swing, airborne, crouching, lean, bob });
+          if (hand) {
+            ctx.save();
+            ctx.translate(grip[0], grip[1]);
+            powers.wield(run, size, reducedMotion, run.playerX > .54);
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    const FLOAT_TONES = { gold: "#ffd66b", gem: "#9fe9f7", ticket: "#fff0c9", card: "#ffb45e" };
+
+    // Feedback for a pickup: the points rise from the runner and fly to the score.
+    // The game keeps the list short. With reduced motion they only fade in place.
+    function floaters(list, seconds, target, reducedMotion) {
+      if (!list?.length) return;
+      const life = reducedMotion ? 0.6 : 0.85;
+      const size = Math.max(14, Math.min(width * 0.052, 23));
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      for (const item of list) {
+        const age = (seconds - item.born) / life;
+        if (!(age >= 0 && age < 1)) continue;
+        const [startX, startY] = project(item.side, 0, item.lift + 1.6);
+        const rise = smoothStep(age / 0.32);
+        const travel = reducedMotion || !target ? 0 : smoothStep((age - 0.36) / 0.64);
+        const fromX = startX + (item.slot - 1) * size * 1.15;
+        const fromY = startY - rise * size * 1.5;
+        const x = fromX + ((target?.[0] ?? fromX) - fromX) * travel;
+        const y = fromY + ((target?.[1] ?? fromY) - fromY) * travel;
+        const grow = (item.tone === "card" ? 1.3 : item.tone === "gold" ? 1 : 1.15) * (1 - travel * 0.38);
+        ctx.globalAlpha = Math.min(1, age / 0.08) * (1 - smoothStep((age - 0.82) / 0.18));
+        ctx.font = "850 " + (size * grow).toFixed(1) + "px system-ui, sans-serif";
+        ctx.lineWidth = size * grow * 0.24;
+        ctx.strokeStyle = "#16292e";
+        ctx.strokeText(item.text, x, y);
+        ctx.fillStyle = FLOAT_TONES[item.tone] ?? FLOAT_TONES.gold;
+        ctx.fillText(item.text, x, y);
+        if (travel > 0 && travel < 1) {
+          // One spark trails each number on its way up: at most one per floater.
+          ellipse(x - (target[0] - fromX) * 0.05, y - (target[1] - fromY) * 0.05, size * 0.13, size * 0.13, ctx.fillStyle);
         }
       }
       ctx.restore();
-      if (run.magnetPulse) powers.pull(run, x, y - size * (crouching ? .34 : .58), reducedMotion);
     }
 
     function draw(run, presentation = {}) {
@@ -649,15 +754,23 @@
       ctx.lineCap = "round";
       lastRun = run;
       lastPresentation = presentation;
+      // The trail picks the scene and the look of the hazards. It never changes their sizes.
+      const route = globalThis.TrilhasScenes[run.route] ? run.route : globalThis.TrilhasSim.DEFAULT_ROUTE;
+      scene = sceneFor(route);
+      const skin = scene.skin ?? {};
+      obstacles = obstacleLooks[skin.obstacles] ?? obstacleLooks.city;
+      deck = DECKS[skin.deck] ?? DECKS.wood;
+      cars = skin.wagon ?? wagons;
+      symbols = stampSets[route] ?? stampSets[globalThis.TrilhasSim.DEFAULT_ROUTE];
       const environment = {
         width, height, horizon, seconds, distance, reducedMotion,
         cameraShift: cameraTravel,
-        district: globalThis.TrilhasSim.districtAt(distance),
+        district: globalThis.TrilhasSim.districtAt(distance, route),
       };
       const light = globalThis.TrilhasDaylight.phase(distance);
       night = light.night;
       publish();
-      scene.paint({ distance, environment, light, reducedMotion });
+      scene.paint({ distance, environment, light, reducedMotion, seconds });
       jumpEffects(run, landing, catchProgress, reducedMotion);
 
       const visible = run.entities
@@ -668,16 +781,16 @@
         if (item.kind === "ramp") ramp(item, distance);
         if (item.kind === "platform") platform(item, distance);
       }
-      const cars = visible.filter(isWagon);
+      const raised = visible.filter(isWagon);
       const wagonCollectibles = new Map();
       for (const item of visible) {
         if (!collectible(item) || !(item.elevation > 0)) continue;
-        const car = cars.find((candidate) => candidate.lane === item.lane && item.z > candidate.z && item.z < candidate.z + candidate.length);
+        const car = raised.find((candidate) => candidate.lane === item.lane && item.z > candidate.z && item.z < candidate.z + candidate.length);
         if (car) wagonCollectibles.set(item, car);
       }
       for (const item of visible) {
         if (isWagon(item)) {
-          const exposure = wagons.draw(item, run);
+          const exposure = cars.draw(item, run);
           if (exposure <= 0) continue;
           ctx.save();
           ctx.globalAlpha *= exposure;
@@ -706,7 +819,7 @@
         if (!walkable(item) && !wagonCollectibles.has(item) && item.z < distance && item.z > distance - 3.45) {
           entity(item, run, seconds, reducedMotion);
         }
-        if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") wagons?.drawOverlay?.(item, run);
+        if (isWagon(item) && item.id === run.wagonId && run.wagonMode === "inside") cars?.drawOverlay?.(item, run);
       }
       ctx.fillStyle = shade;
       ctx.fillRect(0, 0, width, height);
@@ -716,15 +829,28 @@
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
+      if (catchProgress === null) floaters(presentation.floaters, seconds, presentation.scoreAt, reducedMotion);
     }
 
-    // The scene paints everything behind the items and the runners.
-    scene = globalThis.TrilhasScenes["sao-joao"].create({
+    // Each scene paints everything behind the items and the runners. It is built on first use.
+    sceneKit = {
       ctx, view, project, polygon, line, ellipse, rectangle, strip, panel, sidePanel, trackFace,
       materialPanel, materialTile, texturedGround, materialAtlas, daylight, skyLife, sceneryFx,
+      deckPiece, stonePier, laneLimits, climbingArrow,
       loadImage: loadPanorama,
-    });
+    };
+
+    function sceneFor(route) {
+      if (!scenes[route]) {
+        scenes[route] = globalThis.TrilhasScenes[route].create(sceneKit);
+        scenes[route].resize();
+      }
+      return scenes[route];
+    }
+
+    // Measures first: a scene builds its gradients from them.
     resize();
+    scene = sceneFor(globalThis.TrilhasSim.DEFAULT_ROUTE);
     // project is exposed for the tests of the camera. The game only calls resize and draw.
     return { resize, draw, project };
   }

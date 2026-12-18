@@ -9,10 +9,25 @@
     shadow: "#24161c99", umbra: "#160e15cc", pit: "#060915", slate: "#212b41",
   };
 
+  // Bodies change with the look. Signs, sizes and positions are the same in both.
+  const looks = {
+    city: {
+      lintel: ["#ab7650", "#68432f", "#dfae72", "#79452f", "#efbe85", "#bc8758", "#6a422ea1"],
+      pit: [signal.slate, signal.edge, signal.iron, signal.slate, signal.edge, signal.pit],
+    },
+    trail: {
+      lintel: ["#a59a90", "#6f6661", "#d5cabd", "#7b716b", "#e6dccf", "#b3a89d", "#5d5450a1"],
+      pit: ["#6a574a", "#43362e", "#57483e", "#4d4037", "#3a2f29", "#2a7890"],
+    },
+  };
+
   function create(ctx, {
     project, polygon, line, rectangle, ellipse, trackFace, sidePanel,
     panel, laneLimits, stonePier, meter,
-  }) {
+  }, look = "city") {
+    const trail = look === "trail";
+    const tones = looks[trail ? "trail" : "city"];
+
     function footShadow(halfWidth) {
       ellipse(-1, 0.6, halfWidth + 2, 4.1, signal.shadow, -0.035);
       ellipse(0, 0.1, halfWidth, 1.8, signal.umbra);
@@ -46,7 +61,34 @@
         [-7, y - direction * 3.6]], signal.white);
     }
 
+    // A fallen log of the same width and height as the barricade, with the same jump arrow.
+    function log() {
+      footShadow(29);
+      rectangle(-30, -24.5, 60, 24, 9, "#33241b");
+      rectangle(-29, -23.5, 58, 21.5, 8, "#7b5637");
+      rectangle(-27, -22.6, 54, 6.5, 3, "#a57a4d");
+      rectangle(-27, -7.5, 54, 4.6, 2.2, "#5a3d29");
+      for (const x of [-21, -17.5, 17, 21.5]) line([[x, -20.5], [x + 1.4, -4.5]], "#4a3323", 1.1);
+      ellipse(-27.4, -12.5, 4.6, 10.4, "#d0a36a");
+      ellipse(-27.4, -12.5, 2.9, 6.6, "#9a7347");
+      ellipse(-27.4, -12.5, 1.1, 2.6, "#5c4029");
+      ellipse(27.6, -12.5, 3.2, 10, "#3e2b1f");
+      line([[20, -23], [25, -31], [28, -33]], "#3f2c20", 3.4);
+      line([[20.4, -23], [25, -30.4]], "#7b5637", 1.6);
+      ellipse(-19, -23.4, 6.5, 2, "#86ad55");
+      ellipse(19.5, -22.9, 4.6, 1.6, "#6f9a4a");
+      ctx.save();
+      ctx.translate(0, -17);
+      ctx.scale(1.05, 1.53);
+      verticalSign(0, -1);
+      ctx.restore();
+    }
+
     function crate() {
+      if (trail) {
+        log();
+        return;
+      }
       // A low, solid barricade, with its jump arrow bolted to the striped beam.
       footShadow(29);
       for (const x of [-25, 25]) {
@@ -98,16 +140,27 @@
       ctx.closePath();
       ctx.clip();
       // Cold, stepped rock and a dark floor break the warm cobblestone pattern.
-      sidePanel(left, near, far, pit, 0, signal.slate);
-      sidePanel(right, near, far, pit, 0, signal.edge);
-      panel(left, right, far, pit, 0, signal.iron);
-      panel(left, right, far, pit, pit * 0.43, signal.slate);
-      panel(left, right, far, pit, pit * 0.77, signal.edge);
+      sidePanel(left, near, far, pit, 0, tones.pit[0]);
+      sidePanel(right, near, far, pit, 0, tones.pit[1]);
+      panel(left, right, far, pit, 0, tones.pit[2]);
+      panel(left, right, far, pit, pit * 0.43, tones.pit[3]);
+      panel(left, right, far, pit, pit * 0.77, tones.pit[4]);
       for (const offset of [0.18, 0.52, 0.79]) {
         const side = left + (right - left) * offset;
         line([project(side, far), project(side - 0.025, far, pit * 0.43)], signal.edge, width * 0.018);
       }
-      trackFace(left, right, near, far, pit, pit, signal.pit);
+      trackFace(left, right, near, far, pit, pit, tones.pit[5]);
+      if (trail) {
+        // A stream runs along the bottom of the crevice.
+        const span = right - left;
+        trackFace(left + span * 0.08, right - span * 0.3, near, far, pit, pit, "#3f9ab0");
+        for (const [offset, reach] of [[0.22, 0.34], [0.55, 0.2], [0.34, 0.5]]) {
+          const depth = entry + item.length * (0.2 + reach);
+          if (depth <= near) continue;
+          line([project(left + span * offset, depth, pit), project(left + span * (offset + 0.24), depth + 0.05, pit)],
+            "#d4f3f4c7", Math.max(0.6, width * 0.02));
+        }
+      }
       ctx.restore();
 
       // Side curbs connect both striped lips and keep the void visible from afar.
@@ -143,11 +196,25 @@
 
     function barrier(item, run) {
       footShadow(30);
-      rectangle(-29, -103, 58, 103, 2, signal.edge);
+      if (trail) {
+        // A quartzite boulder as wide and as tall as the wall. The X and the arrows are the same.
+        polygon([[-30, 0], [-32, -38], [-28, -79], [-17, -101], [3, -107], [21, -98], [31, -66], [30, 0]], "#3e3734");
+        polygon([[-28, -1], [-30, -38], [-26, -78], [-16, -99], [3, -105], [20, -96], [29, -65], [28, -1]], "#b3a79d");
+        polygon([[-26, -78], [-16, -99], [3, -105], [20, -96], [8, -91], [-12, -88]], "#e3d7c9");
+        polygon([[20, -96], [29, -65], [28, -1], [22, -1], [23, -60], [8, -91]], "#80756f");
+        polygon([[-28, -1], [-30, -38], [-26, -78], [-22, -60], [-24, -1]], "#cfc3b6");
+        line([[-21, -93], [-14, -84], [-17, -72]], "#6d635e", 1.1);
+        line([[16, -92], [12, -80]], "#6d635e", 1);
+        ellipse(-22, -12, 3.6, 2.2, "#8fa35c");
+        ellipse(24, -30, 2.6, 3.4, "#a7b56a");
+        rectangle(-26, -90, 52, 73, 3, signal.edge);
+      } else {
+        rectangle(-29, -103, 58, 103, 2, signal.edge);
+      }
       rectangle(-26, -90, 52, 73, 1, signal.darkRed);
       rectangle(-23, -87, 46, 48, 1, signal.red);
       polygon([[-23, -87], [23, -87], [23, -83], [-23, -54]], "#ff593d60");
-      for (const x of [-26, 26]) {
+      for (const x of trail ? [] : [-26, 26]) {
         rectangle(x - 3.5, -102, 7, 101, 1, signal.edge);
         rectangle(x - 2, -100, 4, 96, 0.5, signal.iron);
         line([[x - 1.5, -99], [x - 1.5, -4]], signal.glint, 0.9);
@@ -158,8 +225,10 @@
         rectangle(x - 2.7, -105.6, 5.4, 5.6, 1.4, signal.scarlet);
         line([[x - 1.6, -104.2], [x + 1.6, -104.2]], signal.white, 1);
       }
-      rail(-101, 15);
-      rail(-18, 14);
+      if (!trail) {
+        rail(-101, 15);
+        rail(-18, 14);
+      }
 
       // A closed face and the full white cross identify the no-jump obstacle.
       ctx.save();
@@ -218,23 +287,23 @@
       for (const offset of [left, right - pier]) {
         stonePier(offset, offset + pier, far - depth, far, crown);
       }
-      sidePanel(left, near, far, clear, crown, "#ab7650");
-      sidePanel(right, near, far, clear, crown, "#68432f");
+      sidePanel(left, near, far, clear, crown, tones.lintel[0]);
+      sidePanel(right, near, far, clear, crown, tones.lintel[1]);
       // The central roof and lintel cut away progressively as Lia arrives.
       // Keep the two stone jambs and the shoulder of each beam for depth.
       for (const offset of [left, right - pier]) {
-        trackFace(offset, offset + pier, near, far, crown, crown, "#dfae72");
+        trackFace(offset, offset + pier, near, far, crown, crown, tones.lintel[2]);
         stonePier(offset, offset + pier, near, near + depth, crown);
-        panel(offset - 0.012, offset + pier + 0.012, near, clear, crown, "#79452f");
-        panel(offset - 0.016, offset + pier + 0.016, near, crown - 0.075, crown, "#efbe85");
+        panel(offset - 0.012, offset + pier + 0.012, near, clear, crown, tones.lintel[3]);
+        panel(offset - 0.016, offset + pier + 0.016, near, crown - 0.075, crown, tones.lintel[4]);
       }
       if (cut < 1) {
         ctx.globalAlpha = opacity * (1 - cut);
-        trackFace(left + pier, right - pier, near, far, crown, crown, "#bc8758");
+        trackFace(left + pier, right - pier, near, far, crown, crown, tones.lintel[5]);
         const [x, y, scale] = project(item.lane, near, clear + 0.28);
         const unit = meter() * scale;
         for (let seam = far - 0.3; seam > near; seam -= 0.56) {
-          line([project(left + pier, seam, crown), project(right - pier, seam, crown)], "#6a422ea1", unit * 0.019);
+          line([project(left + pier, seam, crown), project(right - pier, seam, crown)], tones.lintel[6], unit * 0.019);
         }
         const inset = pier + 0.082;
         polygon([

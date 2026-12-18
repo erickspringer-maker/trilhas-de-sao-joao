@@ -33,6 +33,9 @@
     label: byId(channel + "-value"),
     key: "trilhas-de-sao-joao." + channel + "-level",
   }));
+  const multiplier = byId("multiplier");
+  const reviveButton = byId("revive");
+  let floaterSlot = 0;
   const notice = byId("notice");
   const hintAnnouncement = byId("hint-announcement");
   const announcement = byId("announcement");
@@ -41,19 +44,42 @@
   const scoreKey = "trilhas-de-sao-joao.best-score";
   const characterKey = "trilhas-de-sao-joao.character";
   const characters = globalThis.TrilhasCharacters;
+  const routeKey = "trilhas-de-sao-joao.route";
+  const routes = globalThis.TrilhasRoutes;
+  const modeKey = "trilhas-de-sao-joao.mode";
+  // Corrida is the game as it always was. Passeio is the calmer pace, with its own record.
+  const modes = [
+    { id: "corrida", name: "Corrida", note: "ritmo normal" },
+    { id: "passeio", name: "Passeio", note: "mais calmo" },
+  ];
   const mutedKey = "trilhas-de-sao-joao.sound-muted";
+  const vibrationKey = "trilhas-de-sao-joao.vibration";
+  // Short buzzes on phones that can vibrate, for collisions, powers and cards.
+  const buzzes = {
+    hit: [70, 40, 110], stumble: 45, smash: 35, slash: 20,
+    sword: 30, magnet: 30, giant: 30, shield: 30, card: [25, 30, 25],
+  };
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const catchDuration = 920;
   const landingDuration = 230;
   const openingDuration = 3.2;
 
-  const storedScore = Number(readSetting(scoreKey));
-  let best = Number.isSafeInteger(storedScore) && storedScore > 0 ? storedScore : 0;
+  // The trail picks districts, looks, texts and sound. Each trail keeps its own record.
+  let route = routes.byId(readSetting(routeKey));
+  let mode = modes.find((option) => option.id === readSetting(modeKey)) ?? modes[0];
+  let best = readBest();
   let muted = readSetting(mutedKey) === "true";
+  const canVibrate = typeof navigator.vibrate === "function" && window.matchMedia("(pointer: coarse)").matches;
+  // Off by default for whoever asked the system for less motion. The pause menu can change it.
+  let vibration = readSetting(vibrationKey) === null ? !motionPreference.matches : readSetting(vibrationKey) === "true";
   // The runner changes drawings and texts only. The simulation never sees this choice.
   let character = characters.byId(readSetting(characterKey));
-  let run = sim.createRun(1);
+  let run = sim.createRun(1, { route: route.id, mode: mode.id });
   let view = "intro";
+  // Drawing only: the "+5" that rises from each pickup towards the score.
+  let floaters = [];
+  let counted = { nuggets: 0, diamonds: 0, tickets: 0, cards: 0 };
+  let scoreAt = null;
   let frameId = 0;
   let previousTime = 0;
   let worldSeconds = 0;
@@ -64,17 +90,13 @@
   let catchStarted = 0;
   let landingAt = -Infinity;
   // Seconds to the obstacle. Preview first, then prompt within the action window.
-  const obstacleHints = {
-    crate: { preview: "Caixa à frente", action: "Pule a caixa", start: 0.46, end: 0.16, phase: "jump" },
-    barrier: { preview: "Faixa bloqueada", action: "Mude de faixa", start: 0.85, end: 0.16, phase: "blocked" },
-    arch: { preview: "Arco baixo à frente", action: "Abaixe para passar", start: 0.54, end: 0.04 },
-    gap: { preview: "Vala à frente", action: "Pule a vala", start: 0.35, end: 0.04, phase: "jump" },
-    platform: { preview: "Plataforma à frente", action: "Pule sobre a plataforma", start: 0.47, end: 0.14 },
-  };
-  const routeHints = {
-    ramp: "Siga em frente para subir a rampa",
-    wagonRoof: "A rampa leva ao teto dos vagões",
-    wagonInside: "A rampa leva ao corredor do vagão",
+  // The words come from the trail. The timing is the same on every trail.
+  const hintTiming = {
+    crate: { start: 0.46, end: 0.16, phase: "jump" },
+    barrier: { start: 0.85, end: 0.16, phase: "blocked" },
+    arch: { start: 0.54, end: 0.04 },
+    gap: { start: 0.35, end: 0.04, phase: "jump" },
+    platform: { start: 0.47, end: 0.14 },
   };
   const shownRoutes = new Map();
 
@@ -91,6 +113,100 @@
       localStorage.setItem(key, String(value));
     } catch {
       // Storage may be unavailable in private browsing or on some file URLs.
+    }
+  }
+
+  function bestKey() {
+    const trail = route.id === sim.DEFAULT_ROUTE ? scoreKey : scoreKey + "." + route.id;
+    return mode.id === sim.DEFAULT_MODE ? trail : trail + "." + mode.id;
+  }
+
+  function readBest() {
+    const stored = Number(readSetting(bestKey()));
+    return Number.isSafeInteger(stored) && stored > 0 ? stored : 0;
+  }
+
+  function icon(use, name) {
+    use.setAttribute("href", "#ic-" + name);
+  }
+
+  function applyRoute() {
+    stage.dataset.route = route.id;
+    byId("route-place").textContent = route.place;
+    district.textContent = route.districts[0].name;
+    icon(byId("route-emblem"), route.emblem);
+    icon(byId("guide-emblem"), route.emblem);
+    for (const text of document.querySelectorAll("[data-route-text]")) text.textContent = route.guide[text.dataset.routeText];
+    const places = byId("places").children;
+    for (const [index, { ticket, icon: name, label }] of route.stamps.entries()) {
+      icon(stage.querySelector('.stamp[data-ticket="' + ticket + '"] use'), name);
+      icon(places[index].querySelector("use"), name);
+      places[index].lastElementChild.textContent = label;
+    }
+    for (const option of byId("route-choice").querySelectorAll("input")) option.checked = option.value === route.id;
+  }
+
+  function buildRouteChoice() {
+    const group = byId("route-choice");
+    const svg = "http://www.w3.org/2000/svg";
+    for (const trail of routes.list) {
+      const option = document.createElement("label");
+      option.className = "route-option";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "route";
+      radio.value = trail.id;
+      radio.className = "visually-hidden";
+      radio.addEventListener("change", () => {
+        route = trail;
+        saveSetting(routeKey, trail.id);
+        best = readBest();
+        applyRoute();
+        // The opening shows the first metres of the chosen trail.
+        run = sim.createRun(1, { route: route.id, mode: mode.id });
+        renderFrame(performance.now());
+      });
+      const card = document.createElement("span");
+      card.className = "route-card";
+      const mark = document.createElementNS(svg, "svg");
+      mark.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS(svg, "use");
+      icon(use, trail.emblem);
+      mark.append(use);
+      const name = document.createElement("span");
+      name.textContent = trail.name;
+      card.append(mark, name);
+      option.append(radio, card);
+      group.append(option);
+    }
+    applyRoute();
+  }
+
+  function buildModeChoice() {
+    const group = byId("mode-choice");
+    for (const option of modes) {
+      const label = document.createElement("label");
+      label.className = "route-option";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "mode";
+      radio.value = option.id;
+      radio.checked = option === mode;
+      radio.className = "visually-hidden";
+      radio.addEventListener("change", () => {
+        mode = option;
+        saveSetting(modeKey, option.id);
+        best = readBest();
+      });
+      const card = document.createElement("span");
+      card.className = "route-card";
+      const name = document.createElement("span");
+      name.textContent = option.name;
+      const note = document.createElement("small");
+      note.textContent = option.note;
+      card.append(name, note);
+      label.append(radio, card);
+      group.append(label);
     }
   }
 
@@ -173,6 +289,17 @@
     soundIcon.setAttribute("href", muted ? "#ic-muted" : "#ic-sound");
   }
 
+  function buzz(name) {
+    if (!vibration || !canVibrate || !buzzes[name]) return;
+    // Browsers refuse to vibrate before the first touch and complain in the console.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    try {
+      navigator.vibrate(buzzes[name]);
+    } catch {
+      // Some browsers refuse to vibrate before a touch. The game goes on without it.
+    }
+  }
+
   function toggleSound() {
     muted = !muted;
     saveSetting(mutedKey, muted);
@@ -204,11 +331,17 @@
     const score = numbers.format(run.score);
     if (points.textContent !== score) points.textContent = score;
     const gold = numbers.format(run.nuggets);
-    const gems = numbers.format(run.diamonds);
+    const gems = numbers.format(run.diamonds - run.diamondsSpent);
+    const times = run.multiplier + "×";
+    if (multiplier.hidden !== run.multiplier < 2) multiplier.hidden = run.multiplier < 2;
+    if (multiplier.textContent !== times) {
+      multiplier.textContent = times;
+      multiplier.title = "Cada metro vale " + run.multiplier + " pontos";
+    }
     if (nuggetCount.textContent !== gold) nuggetCount.textContent = gold;
     if (diamondCount.textContent !== gems) diamondCount.textContent = gems;
 
-    const place = sim.DISTRICTS[sim.districtAt(run.distance)];
+    const place = route.districts[sim.districtAt(run.distance, run.route)];
     if (district.textContent !== place.name) {
       district.textContent = place.name;
       announcement.textContent = place.name + ". " + place.subtitle;
@@ -246,11 +379,12 @@
     if (run.effect === "slash") announcement.textContent = charges ? "Cortes restantes, " + charges + "." : "Espada esgotada.";
     if (run.effect === "shield") announcement.textContent = "Escudo ativo. Dois impactos ou sete segundos.";
     if (run.effect === "smash") announcement.textContent = run.shieldCharges ? "Um impacto restante." : "Escudo esgotado.";
+    if (run.effect === "stumble") announcement.textContent = "Tropeço. O guará encostou. Outro esbarrão agora encerra a corrida.";
     const progress = "Bilhetes " + run.stamps.length + "/3";
     if (ticketProgress.textContent !== progress) ticketProgress.textContent = progress;
     if (run.event === "card") {
       bonusUntil = worldSeconds + 1.7;
-      announcement.textContent = "Cartão completo. Mais 150 pontos.";
+      announcement.textContent = "Cartão completo. Mais 150 pontos. Cada metro agora vale " + run.multiplier + ".";
     }
     const bonusActive = worldSeconds < bonusUntil;
     if (ticketProgress.hidden !== bonusActive) {
@@ -274,8 +408,9 @@
 
   function offerHint() {
     if (run.distance < 18) return showNotice("Siga as pepitas");
-    let route;
+    let path;
     let pickup;
+    let gift;
     const aligned = Math.abs(run.playerX - run.lane) <= 0.5;
     for (const item of run.entities) {
       const seconds = (item.z - run.distance) / run.speed;
@@ -285,9 +420,11 @@
         if (item.lane === run.lane || !pickup) pickup = item;
         continue;
       }
+      if (item.bonus) gift = item;
       if (!aligned || item.lane !== run.lane) continue;
-      const hint = obstacleHints[item.kind];
-      if (hint) {
+      const timing = hintTiming[item.kind];
+      if (timing) {
+        const hint = { ...timing, ...route.hints[item.kind] };
         if (seconds + .045 < run.giantTime) break;
         if (run.swordCharges && sim.isBreakable(item.kind)) {
           if (run.magnetPulse) break;
@@ -300,8 +437,10 @@
           || (item.kind === "arch" && run.ducking)) return showNotice("");
         return showNotice(hint.action, hint.phase ?? "act");
       }
-      if (!route && routeHints[item.kind]) route = item;
+      if (!path && route.paths[item.kind]) path = item;
     }
+    if (run.stumbleTime > sim.STUMBLE_SECONDS - 1.4) return showNotice("Tropeço! O guará encostou", "blocked");
+    if (run.reviveTime > 0) return showNotice("Protegida por " + Math.ceil(run.reviveTime) + " s", "shield");
     if (run.magnetPulse) {
       const { count, points } = run.magnetPulse;
       const items = count + (count === 1 ? " item" : " itens");
@@ -317,10 +456,11 @@
       const message = side < 0 ? "← " + name : side > 0 ? name + " →" : name + " à frente";
       return showNotice(message, pickup.kind);
     }
+    if (gift && route.gift && run.lane !== gift.lane && run.wagonMode !== "inside") return showNotice(route.gift, "magnet");
     if (run.giantTime > 0 || !aligned || run.wagonMode === "inside") return showNotice("");
-    if (route && (!shownRoutes.has(route.kind) || shownRoutes.get(route.kind) === route.id)) {
-      shownRoutes.set(route.kind, route.id);
-      return showNotice(routeHints[route.kind]);
+    if (path && (!shownRoutes.has(path.kind) || shownRoutes.get(path.kind) === path.id)) {
+      shownRoutes.set(path.kind, path.id);
+      return showNotice(route.paths[path.kind]);
     }
     showNotice("");
   }
@@ -329,15 +469,16 @@
     const newRecord = run.score > best;
     if (newRecord) {
       best = run.score;
-      saveSetting(scoreKey, best);
+      saveSetting(bestKey(), best);
     }
     byId("record-label").hidden = !newRecord;
     byId("result-score").textContent = numbers.format(run.score);
     byId("result-distance").textContent = numbers.format(Math.floor(run.distance)) + " m";
     byId("result-tickets").textContent = numbers.format(run.tickets);
     byId("result-nuggets").textContent = numbers.format(run.nuggets);
-    byId("result-diamonds").textContent = numbers.format(run.diamonds);
+    byId("result-diamonds").textContent = numbers.format(run.diamonds - run.diamondsSpent);
     byId("result-best").textContent = numbers.format(best);
+    reviveButton.hidden = !sim.canRevive(run);
   }
 
   function renderFrame(now) {
@@ -350,7 +491,40 @@
       landing: view === "running" ? Math.max(0, 1 - (now - landingAt) / landingDuration) : 0,
       reducedMotion: motionPreference.matches,
       character: character.id,
+      floaters,
+      scoreAt,
     });
+  }
+
+  // One floater per kind of pickup in a frame. The superímã shows its own total instead.
+  function noteGains() {
+    const now = { nuggets: run.nuggets, diamonds: run.diamonds, tickets: run.tickets, cards: run.cards };
+    const gains = [
+      ["gold", (now.nuggets - counted.nuggets) * 5],
+      ["gem", (now.diamonds - counted.diamonds) * 40],
+      ["ticket", (now.tickets - counted.tickets) * 25],
+      ["card", (now.cards - counted.cards) * 150],
+    ];
+    counted = now;
+    const reduced = motionPreference.matches;
+    floaters = floaters.filter((item) => worldSeconds - item.born < (reduced ? 0.6 : 0.85));
+    if (run.effect === "magnet") return;
+    for (const [tone, points] of gains) {
+      if (points <= 0) continue;
+      floaters.push({
+        text: "+" + points, tone, born: worldSeconds, side: run.playerX,
+        lift: run.elevation + run.jumpHeight, slot: floaterSlot,
+      });
+      floaterSlot = (floaterSlot + 1) % 3;
+    }
+    const limit = reduced ? 4 : 12;
+    if (floaters.length > limit) floaters = floaters.slice(-limit);
+  }
+
+  function locateScore() {
+    const from = stage.getBoundingClientRect();
+    const to = points.getBoundingClientRect();
+    scoreAt = to.width ? [to.left + to.width / 2 - from.left, to.top + to.height / 2 - from.top] : null;
   }
 
   function showResult() {
@@ -381,13 +555,18 @@
     sim.step(run, dt);
     if (previousGiantTime > 1 && run.giantTime <= 1) sound.play("shrink");
     if (run.footContact === "landing") landingAt = now;
+    noteGains();
     sound.update(run, dt, motionPreference.matches);
     if (run.triggeredAction) sound.play(run.triggeredAction);
-    if (run.effect) sound.play(run.effect);
+    if (run.effect) {
+      sound.play(run.effect);
+      buzz(run.effect);
+    }
 
     if (run.ended) {
       recordResult();
       sound.play("hit");
+      buzz("hit");
       catchStarted = now;
       setView("catching");
       renderFrame(now);
@@ -399,6 +578,7 @@
     refreshHud();
     if (run.effect !== "magnet" && (run.event === "card" || run.event === "ticket" || run.event === "nugget" || run.event === "diamond")) {
       sound.play(run.event);
+      buzz(run.event);
     }
     offerHint();
     frameId = requestAnimationFrame(tick);
@@ -406,6 +586,7 @@
 
   function beginFrames() {
     setView("running");
+    locateScore();
     offerHint();
     previousTime = performance.now();
     frameId = requestAnimationFrame(tick);
@@ -415,6 +596,13 @@
     sound.activate();
     sound.resume();
     beginFrames();
+  }
+
+  // Diamonds buy one second chance per run. The rules decide if it is allowed.
+  function continueRun() {
+    if (view !== "finished" || !sim.revive(run)) return;
+    refreshHud();
+    resume();
   }
 
   function startRun() {
@@ -465,7 +653,9 @@
     openingElapsed = 0;
     catchStarted = 0;
     landingAt = -Infinity;
-    run = sim.createRun(Math.floor(Math.random() * 0x100000000));
+    floaters = [];
+    counted = { nuggets: 0, diamonds: 0, tickets: 0, cards: 0 };
+    run = sim.createRun(Math.floor(Math.random() * 0x100000000), { route: route.id, mode: mode.id });
     sound.activate();
     if (withOpening) {
       openingRun = { ...run };
@@ -508,6 +698,19 @@
   buttons.opening.addEventListener("click", startRun);
   buttons.paused.addEventListener("click", resume);
   buttons.finished.addEventListener("click", () => start(false));
+  reviveButton.addEventListener("click", continueRun);
+  // Menu buttons tick. The run's own touch buttons already have their sounds.
+  document.addEventListener("click", (event) => {
+    const pressed = event.target.closest?.("button, summary, .route-option, .runner-option");
+    if (pressed && !pressed.closest(".touch-controls")) sound.click();
+  });
+  byId("vibration-option").hidden = !canVibrate;
+  byId("vibration").checked = vibration;
+  byId("vibration").addEventListener("change", (event) => {
+    vibration = event.target.checked;
+    saveSetting(vibrationKey, vibration);
+    if (vibration) buzz("sword");
+  });
   byId("pause-menu").addEventListener("click", () => setView("intro"));
   byId("finish-menu").addEventListener("click", () => setView("intro"));
   byId("pause-button").addEventListener("click", togglePause);
@@ -526,7 +729,10 @@
   });
   soundButton.addEventListener("click", toggleSound);
   refreshSoundButton();
+  buildRouteChoice();
+  buildModeChoice();
   buildRunnerChoice();
+  byId("revive-cost").textContent = sim.REVIVE_COST;
 
   for (const button of controls.querySelectorAll("[data-action]")) {
     let handledTouch = false;
@@ -620,6 +826,7 @@
 
   function resize() {
     renderer.resize();
+    if (view === "running") locateScore();
     if (view === "opening") paintOpening();
     else renderFrame(performance.now());
   }

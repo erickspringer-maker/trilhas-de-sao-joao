@@ -9,10 +9,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
-  <meta name="description" content="Uma corrida pelo casario, pela Maria Fumaça e pela paisagem da Serra do Lenheiro.">
+  <meta name="description" content="Uma corrida pelo casario e pela Maria Fumaça de São João del-Rei, ou pela trilha da Serra de São José até Tiradentes.">
   <title>Trilhas de São João</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="simulation.js"></script>
+  <script defer src="routes.js"></script>
   <script defer src="train.js"></script>
   <script defer src="wagons.js"></script>
   <script defer src="skylife.js"></script>
@@ -26,6 +27,7 @@
   <script defer src="relics.js"></script>
   <script defer src="powers.js"></script>
   <script defer src="scene-sao-joao.js"></script>
+  <script defer src="scene-serra.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="music.js"></script>
   <script defer src="audio.js"></script>
@@ -53,6 +55,9 @@
     <symbol id="ic-train" viewBox="0 0 24 24"><path d="M3 16V9h4v4h3V7h8v6h3v3H3Zm7-9V4h5v3m4 7 3 2M6 16v3m7-3v3m5-3v3"/></symbol>
     <symbol id="ic-town" viewBox="0 0 24 24"><path d="M3 20v-9l4-4 4 4v9m2 0v-7l4-4 4 4v7M5 20h14m-12 0v-5h2v5m7-4h2"/></symbol>
     <symbol id="ic-mine" viewBox="0 0 24 24"><path d="m2 19 8-13 4 6 3-4 5 11H2Zm6 0v-4a3 3 0 0 1 6 0v4m-7-8 3 2 2-3"/></symbol>
+    <symbol id="ic-waterfall" viewBox="0 0 24 24"><path d="M3 5h7v3m11-3h-7v3M10 5v11m2-11v12m2-12v11M4 20c2-2 4-2 6 0s4 2 6 0 3-1 4 0"/></symbol>
+    <symbol id="ic-dragonfly" viewBox="0 0 24 24"><path d="M12 5v15M12 9C9 5 5 5 3 7c2 3 6 4 9 2Zm0 0c3-4 7-4 9-2-2 3-6 4-9 2Zm0 3c-2-1-5 0-6 2 2 1 5 0 6-2Zm0 0c2-1 5 0 6 2-2 1-5 0-6-2ZM10.5 4h3"/></symbol>
+    <symbol id="ic-church" viewBox="0 0 24 24"><path d="M3 21V10l3-4 3 4v3h6v-3l3-4 3 4v11H3Zm7 0v-4a2 2 0 0 1 4 0v4M6 6V3m12 3V3M5 4h2m10 0h2"/></symbol>
     <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
     <symbol id="ic-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="ic-up" viewBox="0 0 24 24"><path d="m5 14 7-7 7 7m-7-7v12"/></symbol>
@@ -106,6 +111,7 @@
               <span class="metric-label">Pontos</span>
               <strong id="points">0</strong>
             </div>
+            <span class="multiplier" id="multiplier" hidden>2×</span>
             <div class="treasure-totals" aria-label="Tesouros coletados">
               <span class="treasure-count nugget-count" title="Pepitas de ouro">
                 <svg aria-hidden="true"><use href="#ic-nugget"/></svg><span class="visually-hidden">Pepitas de ouro</span><b id="nugget-count">0</b>
@@ -146,11 +152,15 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.12.0</p>
+        <p class="app-version" id="app-version">Versão 0.15.0</p>
         <div class="intro-content">
-          <p class="eyebrow"><svg aria-hidden="true"><use href="#ic-train"/></svg> São João del-Rei · MG</p>
+          <p class="eyebrow"><svg aria-hidden="true"><use id="route-emblem" href="#ic-train"/></svg> <span id="route-place">São João del-Rei · MG</span></p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
           <p class="intro-subtitle">Use a espada, atraia tesouros e vire gigante!</p>
+          <p class="runner-label" id="route-label">Escolha a trilha</p>
+          <div class="route-choice" id="route-choice" role="radiogroup" aria-labelledby="route-label"></div>
+          <p class="runner-label" id="mode-label">Escolha o ritmo</p>
+          <div class="route-choice mode-choice" id="mode-choice" role="radiogroup" aria-labelledby="mode-label"></div>
           <p class="runner-label" id="runner-label">Escolha quem corre</p>
           <div class="runner-choice" id="runner-choice" role="radiogroup" aria-labelledby="runner-label"></div>
           <div class="intro-actions">
@@ -175,7 +185,7 @@
           <details class="power-help">
             <summary>Como usar os poderes</summary>
             <ul class="power-guide">
-            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> <span data-route-text="sword">quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></span></li>
             <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> deixa <span data-runner-name>Lia</span> três vezes maior. Nada bloqueia a passagem por 6 s.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
@@ -189,6 +199,7 @@
             <input id="effects-level" type="range" min="0" max="100" step="5" value="85">
             <span id="effects-value" aria-hidden="true">85%</span>
             <button type="button" class="text-button" id="enable-audio" hidden>Som desligado · Ativar som</button>
+            <label class="vibration-option" id="vibration-option" hidden><input type="checkbox" id="vibration"> Vibrar em colisões, poderes e cartões</label>
           </div>
           <button type="button" class="primary-button" id="resume">Continuar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
           <button type="button" class="text-button" id="pause-menu">Voltar ao início</button>
@@ -207,6 +218,7 @@
             <div><dt>Pepitas</dt><dd id="result-nuggets">0</dd></div>
             <div><dt>Diamantes</dt><dd id="result-diamonds">0</dd></div>
           </dl>
+          <button type="button" class="primary-button revive-button" id="revive" hidden><span>Continuar por <b id="revive-cost">3</b> diamantes</span> <svg aria-hidden="true"><use href="#ic-diamond"/></svg></button>
           <button type="button" class="primary-button" id="restart">Jogar de novo <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
           <button type="button" class="text-button" id="finish-menu">Voltar ao início</button>
         </div>
@@ -215,7 +227,7 @@
     </section>
 
     <aside class="field-guide" aria-label="Guia do jogo">
-      <div class="guide-emblem" aria-hidden="true"><svg><use href="#ic-train"/></svg></div>
+      <div class="guide-emblem" aria-hidden="true"><svg><use id="guide-emblem" href="#ic-train"/></svg></div>
       <section class="guide-block">
         <h2>Como jogar</h2>
         <dl class="key-guide">
@@ -224,9 +236,9 @@
           <div><dt>Abaixar</dt><dd><kbd>↓</kbd></dd></div>
           <div><dt>Pausar</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
-        <p class="route-guide">Desvie do X. Pule nas setas ↑ e abaixe nas ↓. As rampas levam ao teto ou ao corredor. Os poderes se ativam ao passar por eles.</p>
+        <p class="route-guide" data-route-text="route">Desvie do X. Pule nas setas ↑ e abaixe nas ↓. As rampas levam ao teto ou ao corredor. Os poderes se ativam ao passar por eles.</p>
         <ul class="power-guide">
-            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></li>
+            <li><svg aria-hidden="true"><use href="#ic-sword"/></svg><span><strong>Espada</strong> <span data-route-text="sword">quebra 3 caixas, arcos ou barreiras. Pule as valas.</span></span></li>
             <li><svg aria-hidden="true"><use href="#ic-magnet"/></svg><span><strong>Superímã</strong> atrai de uma vez os itens dos próximos 72 m nas três faixas.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-giant"/></svg><span><strong>Gigante</strong> deixa <span data-runner-name>Lia</span> três vezes maior. Nada bloqueia a passagem por 6 s.</span></li>
             <li><svg aria-hidden="true"><use href="#ic-shield"/></svg><span><strong>Escudo</strong> protege por 7 s ou dois impactos.</span></li>
@@ -235,10 +247,10 @@
       <section class="guide-block">
         <h2>Cartão de viagem</h2>
         <p>Colete os três bilhetes na mesma corrida para ganhar 150 pontos.</p>
-        <ul class="places">
-          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-train"/></svg></span> Estação</li>
-          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-town"/></svg></span> Casario</li>
-          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-mine"/></svg></span> Mina de ouro</li>
+        <ul class="places" id="places">
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-train"/></svg></span> <span>Estação</span></li>
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-town"/></svg></span> <span>Casario</span></li>
+          <li><span class="stamp collected" aria-hidden="true"><svg><use href="#ic-mine"/></svg></span> <span>Mina de ouro</span></li>
         </ul>
       </section>
     </aside>
