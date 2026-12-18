@@ -637,6 +637,36 @@
       return smoothStep(Math.min(age, run.giantTime) / .25);
     }
 
+    // Off-screen layer for the drawn figure, made on first use. Same pixels as the canvas.
+    let figureLayer = null;
+
+    // Paints the drawn figure alone, with no glow, and returns the box it covers in canvas pixels.
+    function paintFigure(x, y, look, pose) {
+      if (!figureLayer) {
+        const layer = document.createElement("canvas");
+        const layerCtx = layer.getContext("2d");
+        figureLayer = { canvas: layer, ctx: layerCtx, figure: globalThis.TrilhasFigure.create(layerCtx) };
+      }
+      const { canvas: layer, ctx: layerCtx } = figureLayer;
+      if (layer.width !== canvas.width || layer.height !== canvas.height) {
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+      }
+      const size = pose.size;
+      const left = Math.max(0, Math.floor((x - size * 0.8) * ratio));
+      const top = Math.max(0, Math.floor((y - size * 1.25) * ratio));
+      const right = Math.min(canvas.width, Math.ceil((x + size * 0.8) * ratio));
+      const bottom = Math.min(canvas.height, Math.ceil((y + size * 0.2) * ratio));
+      if (right <= left || bottom <= top) return null;
+      layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+      layerCtx.clearRect(left, top, right - left, bottom - top);
+      layerCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      layerCtx.translate(x, y);
+      figureLayer.figure.draw(look, pose);
+      layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+      return { x: left, y: top, w: right - left, h: bottom - top };
+    }
+
     function player(run, landing, catchProgress, reducedMotion, seconds, character) {
       const elevation = run.elevation ?? 0;
       const stumble = catchProgress === null ? 0 : smoothStep(catchProgress / 0.38);
@@ -649,7 +679,6 @@
       const swing = Math.sin(phase) * (1 - stumble);
       const airborne = jumpHeight > 2;
       const crouching = (run.ducking || stumble > 0.3) && !airborne;
-      const bob = airborne ? 0 : Math.abs(swing) * 1.4;
       const growing = growth(run, reducedMotion);
       const size = Math.min(width * 0.469, height * 0.232) * (1 + openingClose * 0.26) * (1 + 2 * growing);
       const s = size / 118;
@@ -658,6 +687,18 @@
       if (!airborne && !run.ended) motionDust(x, floor, 24 * s, phase, elevation > 0.1);
       const flank = run.playerX < -0.6 ? 1 : -1;
       const lean = run.lean * (reducedMotion ? 0.043 : 0.103) * (1 - stumble) + swing * 0.018 - flank * stumble * 0.17;
+      // The drawn figure reads the same moments the painted sheets do.
+      const pose = {
+        size, swing, airborne, crouching, lean, landing,
+        stride: phase,
+        verticalSpeed: run.verticalSpeed,
+        falling: run.airAction === "fall" || !!run.diving,
+        duckTime: run.ducking ? run.duckTime : 1,
+        reduced: reducedMotion,
+      };
+      // The drawn figure is made of many shapes. Under the giant glow each would get its own
+      // halo, so it is painted once on a layer and the glow goes around the whole silhouette.
+      let painted;
       if (growing > 0) {
         // The giant is solid with a bright outline. Only over the track ahead she turns
         // to glass, so tickets and hazards stay readable for the whole power.
@@ -696,9 +737,19 @@
           ctx.restore();
         } : null;
         const rendered = animation.player(run, size, lean, landing, airborne, crouching, reducedMotion, hand, character);
-        if (!rendered) {
+        if (!rendered && growing > 0) {
+          // The giant never holds the sword. Both passes copy the same painted layer.
+          if (painted === undefined) painted = paintFigure(x, y, character.figure, pose);
+          if (painted) {
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(figureLayer.canvas, painted.x, painted.y, painted.w, painted.h,
+              painted.x, painted.y, painted.w, painted.h);
+            ctx.restore();
+          }
+        } else if (!rendered) {
           // No painted sheet yet, or it is still loading.
-          const grip = figure.draw(character.figure, { size, swing, airborne, crouching, lean, bob });
+          const grip = figure.draw(character.figure, pose);
           if (hand) {
             ctx.save();
             ctx.translate(grip[0], grip[1]);
