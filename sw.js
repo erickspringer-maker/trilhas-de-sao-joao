@@ -4,7 +4,7 @@ const scope = new URL(self.registration.scope);
 const launch = new URL('jogo/', scope);
 const entry = new URL('jogo/index.html', scope);
 const cachePrefix = 'trilhas-de-sao-joao:' + scope.pathname + ':';
-const version = '0.10.0';
+const version = '0.10.1';
 const cacheName = cachePrefix + 'v' + version;
 const files = [
   'jogo/index.html',
@@ -33,12 +33,12 @@ const files = [
   'jogo/manifest.webmanifest',
   'jogo/visual/campo-das-vertentes.webp',
   'jogo/visual/serra-do-lenheiro.webp',
+  'jogo/visual/capa.webp',
   'jogo/icons/icon-192.png',
   'jogo/icons/icon-512.png',
   'jogo/icons/icon-maskable-192.png',
   'jogo/icons/icon-maskable-512.png',
   'jogo/icons/apple-touch-icon-180.png',
-  'arte/01-cena-de-corrida.png',
 ].map((file) => new URL(file, scope).href);
 const fileSet = new Set(files);
 

@@ -2,7 +2,8 @@
   "use strict";
 
   const SILENCE = 0.0001;
-  const MASTER_LEVEL = 1.16;
+  const MASTER_LEVEL = 2.25;
+  const LIMIT_THRESHOLD = -6;
   const WORLD_LEVEL = 0.88;
   const BAND_LEVEL = 0.78;
   const SCORE_MOTIF = [440, 587, 740, 880, 1175];
@@ -78,7 +79,15 @@
     function initialize(AudioContext) {
       context = new AudioContext();
       master = makeGain(0);
-      master.connect(context.destination);
+      // A small speaker needs a hotter mix. The limiter holds the overlaps of
+      // powers, pickups and music below full scale instead of clipping them.
+      const limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = LIMIT_THRESHOLD;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.12;
+      master.connect(limiter).connect(context.destination);
       environment = makeGain(effectsLevel);
       environment.connect(master);
       world = makeGain(0);
