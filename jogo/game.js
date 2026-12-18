@@ -7,8 +7,12 @@
   const renderer = globalThis.TrilhasRender.createRenderer(world);
   const byId = (id) => document.getElementById(id);
   const stage = byId("stage");
-  const views = { intro: byId("intro"), opening: byId("chase-opening"), paused: byId("paused"), finished: byId("finished") };
-  const buttons = { intro: byId("start"), opening: byId("skip-opening"), paused: byId("resume"), finished: byId("restart") };
+  const views = {
+    intro: byId("intro"), opening: byId("chase-opening"), paused: byId("paused"), finished: byId("finished"), album: byId("album"),
+  };
+  const buttons = {
+    intro: byId("start"), opening: byId("skip-opening"), paused: byId("resume"), finished: byId("restart"), album: byId("album-close"),
+  };
   const hud = byId("hud");
   const controls = byId("controls");
   const points = byId("points");
@@ -52,6 +56,12 @@
     { id: "corrida", name: "Corrida", note: "ritmo normal" },
     { id: "passeio", name: "Passeio", note: "mais calmo" },
   ];
+  // Goals and the postcard album: a game around the game, kept on this device only.
+  const goals = globalThis.TrilhasGoals;
+  const goalsKey = "trilhas-de-sao-joao.goals";
+  const albumKey = "trilhas-de-sao-joao.album";
+  const postcards = goals.postcards(routes.list);
+  const goalToast = byId("goal-toast");
   const mutedKey = "trilhas-de-sao-joao.sound-muted";
   const vibrationKey = "trilhas-de-sao-joao.vibration";
   // Short buzzes on phones that can vibrate, for collisions, powers and cards.
@@ -317,6 +327,7 @@
     hud.hidden = !running;
     controls.hidden = !running;
     if (!running) {
+      goalToast.hidden = true;
       sound.pause();
       gesture = null;
       sim.clearInput(run);
@@ -396,6 +407,188 @@
     }
   }
 
+  // What the run has done towards the goals. The rules never read any of this.
+  let goalState = goals.read(readSetting(goalsKey));
+  const album = goals.readAlbum(readSetting(albumKey), postcards);
+  let stats = goals.blank();
+  let news = [];
+  let toasts = [];
+  let toastUntil = 0;
+  let albumFrom = "intro";
+  let albumTimers = [];
+  let shownPostcard = null;
+  const pictures = new Map();
+
+  function openPostcard() {
+    // First a postcard of the trail being run, then of any other.
+    const order = [run.route, ...routes.list.map((trail) => trail.id)];
+    for (const id of order) {
+      const card = goals.unlock(album, postcards, id);
+      if (card) {
+        news.push(card);
+        toasts.push("Novo postal: " + card.title);
+        saveSetting(albumKey, JSON.stringify(album));
+        return;
+      }
+    }
+  }
+
+  function noteGoals() {
+    const cards = stats.cards;
+    goals.observe(stats, run);
+    for (let count = cards; count < stats.cards; count += 1) openPostcard();
+    const result = goals.advance(goalState, stats);
+    if (result.met.length) {
+      goalState = result.state;
+      saveSetting(goalsKey, JSON.stringify(goalState));
+      for (const goal of result.met) toasts.push("Meta cumprida: " + goal.text);
+      if (result.completed) openPostcard();
+    }
+    if (worldSeconds < toastUntil) return;
+    const message = toasts.shift() ?? "";
+    if (message) toastUntil = worldSeconds + 2.2;
+    if (goalToast.textContent !== message) goalToast.textContent = message;
+    if (goalToast.hidden !== !message) goalToast.hidden = !message;
+  }
+
+  function listGoals(list, withProgress) {
+    const items = goals.set(goalState.turn).map((goal, index) => {
+      const done = goalState.done[index];
+      const item = document.createElement("li");
+      item.classList.toggle("done", done);
+      const mark = document.createElement("span");
+      mark.className = "goal-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = done ? "✓" : "";
+      const text = document.createElement("span");
+      text.className = "goal-text";
+      text.textContent = goal.text;
+      item.append(mark, text);
+      const state = document.createElement("span");
+      if (done) {
+        state.className = "visually-hidden";
+        state.textContent = " (cumprida)";
+        item.append(state);
+      } else if (withProgress) {
+        state.className = "goal-count";
+        state.textContent = numbers.format(goals.progress(goal, stats)) + "/" + numbers.format(goal.target);
+        item.append(state);
+      }
+      return item;
+    });
+    list.replaceChildren(...items);
+  }
+
+  // The middle of the district a postcard shows, found in the rules of the trail.
+  function placeOf(card) {
+    let from = 0;
+    while (from < 3000 && sim.districtAt(from, card.route) < card.district) from += 5;
+    let to = from;
+    while (to < from + 120 && sim.districtAt(to + 5, card.route) === card.district) to += 5;
+    return (from + to) / 2;
+  }
+
+  // A postcard is the game's own view of the place: the empty trail drawn once on the
+  // game canvas and copied from there. The frame in view is drawn again at the end.
+  function paintPostcards() {
+    const horizon = world.height * 0.293;
+    const tall = Math.min(world.height, world.width * 0.625);
+    const top = Math.max(0, Math.min(world.height - tall, horizon - tall * 0.46));
+    for (const card of postcards) {
+      if (!album.includes(card.id)) continue;
+      const place = sim.createRun(7, { route: card.route });
+      place.entities = [];
+      place.distance = placeOf(card);
+      renderer.draw(place, { seconds: 12, reducedMotion: true, character: character.id });
+      const picture = pictures.get(card.id) ?? document.createElement("canvas");
+      picture.width = 480;
+      picture.height = 300;
+      picture.getContext("2d").drawImage(world, 0, top, world.width, tall, 0, 0, 480, 300);
+      pictures.set(card.id, picture);
+    }
+    renderFrame(performance.now());
+    for (const tile of byId("postcard-grid").querySelectorAll("canvas")) {
+      const picture = pictures.get(tile.dataset.card);
+      if (picture) tile.getContext("2d").drawImage(picture, 0, 0, tile.width, tile.height);
+    }
+    if (shownPostcard && pictures.has(shownPostcard)) {
+      byId("postcard-picture").getContext("2d").drawImage(pictures.get(shownPostcard), 0, 0);
+    }
+  }
+
+  function showPostcard(card) {
+    shownPostcard = card?.id ?? null;
+    byId("postcard").hidden = !card;
+    for (const tile of byId("postcard-grid").children) {
+      tile.setAttribute("aria-pressed", String(tile.dataset.card === shownPostcard));
+    }
+    if (!card) return;
+    byId("postcard-title").textContent = card.title;
+    byId("postcard-text").textContent = card.text;
+    const picture = pictures.get(card.id);
+    if (picture) byId("postcard-picture").getContext("2d").drawImage(picture, 0, 0);
+  }
+
+  function buildAlbum() {
+    const tiles = postcards.map((card) => {
+      const open = album.includes(card.id);
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "postcard-tile";
+      tile.dataset.card = card.id;
+      tile.disabled = !open;
+      tile.setAttribute("aria-pressed", "false");
+      let face;
+      if (open) {
+        face = document.createElement("canvas");
+        face.width = 160;
+        face.height = 100;
+        face.dataset.card = card.id;
+        tile.addEventListener("click", () => showPostcard(card));
+      } else {
+        face = document.createElement("span");
+        face.className = "postcard-closed";
+        face.textContent = "?";
+        tile.setAttribute("aria-label", card.title + ", postal fechado");
+      }
+      face.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.textContent = card.title;
+      tile.append(face, name);
+      return tile;
+    });
+    byId("postcard-grid").replaceChildren(...tiles);
+    byId("album-count").textContent = album.length + " de " + postcards.length;
+  }
+
+  function openAlbum() {
+    if (view !== "intro" && view !== "finished") return;
+    albumFrom = view;
+    // On the way to a new run the next three goals are already on the table.
+    if (view === "intro" && goalState.done.every(Boolean)) {
+      goalState = goals.renew(goalState);
+      saveSetting(goalsKey, JSON.stringify(goalState));
+    }
+    listGoals(byId("album-goals"), albumFrom === "finished");
+    buildAlbum();
+    setView("album");
+    paintPostcards();
+    // The newest postcard opens first. With none, only the closed tiles show.
+    const newest = news.at(-1) ?? postcards.findLast((card) => album.includes(card.id));
+    showPostcard(newest ?? null);
+    // Pictures of a trail not drawn yet may still be loading: copy them again shortly.
+    albumTimers = [350, 1200].map((wait) => setTimeout(() => {
+      if (view === "album") paintPostcards();
+    }, wait));
+  }
+
+  function closeAlbum() {
+    if (view !== "album") return;
+    albumTimers.forEach(clearTimeout);
+    setView(albumFrom);
+    renderFrame(performance.now());
+  }
+
   function showNotice(message, phase = "preview") {
     if (notice.textContent === message && notice.dataset.phase === phase) return;
     notice.hidden = !message;
@@ -424,7 +617,9 @@
       if (!aligned || item.lane !== run.lane) continue;
       const timing = hintTiming[item.kind];
       if (timing) {
-        const hint = { ...timing, ...route.hints[item.kind] };
+        // The trail may give this obstacle another name in the district where it stands.
+        const variant = route.variants?.[item.kind]?.[sim.districtAt(item.z, run.route)];
+        const hint = { ...timing, ...route.hints[item.kind], ...variant };
         if (seconds + .045 < run.giantTime) break;
         if (run.swordCharges && sim.isBreakable(item.kind)) {
           if (run.magnetPulse) break;
@@ -479,6 +674,10 @@
     byId("result-diamonds").textContent = numbers.format(run.diamonds - run.diamondsSpent);
     byId("result-best").textContent = numbers.format(best);
     reviveButton.hidden = !sim.canRevive(run);
+    listGoals(byId("result-goals"), true);
+    const opened = byId("postcard-news");
+    opened.hidden = !news.length;
+    opened.textContent = (news.length > 1 ? "Novos postais: " : "Novo postal: ") + news.map((card) => card.title).join(", ");
   }
 
   function renderFrame(now) {
@@ -556,6 +755,7 @@
     if (previousGiantTime > 1 && run.giantTime <= 1) sound.play("shrink");
     if (run.footContact === "landing") landingAt = now;
     noteGains();
+    noteGoals();
     sound.update(run, dt, motionPreference.matches);
     if (run.triggeredAction) sound.play(run.triggeredAction);
     if (run.effect) {
@@ -655,6 +855,15 @@
     landingAt = -Infinity;
     floaters = [];
     counted = { nuggets: 0, diamonds: 0, tickets: 0, cards: 0 };
+    stats = goals.blank();
+    news = [];
+    toasts = [];
+    toastUntil = 0;
+    goalToast.textContent = "";
+    if (goalState.done.every(Boolean)) {
+      goalState = goals.renew(goalState);
+      saveSetting(goalsKey, JSON.stringify(goalState));
+    }
     run = sim.createRun(Math.floor(Math.random() * 0x100000000), { route: route.id, mode: mode.id });
     sound.activate();
     if (withOpening) {
@@ -712,6 +921,9 @@
     if (vibration) buzz("sword");
   });
   byId("pause-menu").addEventListener("click", () => setView("intro"));
+  byId("open-album").addEventListener("click", openAlbum);
+  byId("finish-album").addEventListener("click", openAlbum);
+  buttons.album.addEventListener("click", closeAlbum);
   byId("finish-menu").addEventListener("click", () => setView("intro"));
   byId("pause-button").addEventListener("click", togglePause);
   for (const { range, key } of levels) {
@@ -753,6 +965,11 @@
     if (event.code === "KeyM") {
       event.preventDefault();
       toggleSound();
+      return;
+    }
+    if (event.key === "Escape" && view === "album") {
+      event.preventDefault();
+      closeAlbum();
       return;
     }
     if (event.key === "Escape" && view === "opening") {

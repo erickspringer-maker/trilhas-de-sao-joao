@@ -547,7 +547,86 @@ kbd {
   background: var(--panel);
   box-shadow: 0 16px 50px #071a24cf;
 }
-#paused { overflow-y: auto; touch-action: pan-y; }
+#paused, #finished, #album { overflow-y: auto; touch-action: pan-y; }
+
+/* Goals of the run and the postcard album. */
+.goal-list { display: grid; gap: 5px; margin: 0 0 13px; padding: 0; list-style: none; }
+.goal-list li { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: .82rem; line-height: 1.25; }
+.goal-list li.done { color: var(--cream); }
+.goal-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid var(--edge);
+  border-radius: 5px;
+  font-size: .72rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.goal-list li.done .goal-mark { border-color: var(--jade); background: var(--jade); color: var(--night); }
+.goal-text { flex: 1; }
+.goal-count { color: var(--soft); font-size: .74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.postcard-news { margin: -4px 0 13px; color: var(--gold); font-size: .84rem; font-weight: 750; }
+.dialog-links { display: flex; gap: 6px; }
+.dialog-links .text-button { flex: 1; }
+.album-dialog h2 { margin-bottom: 8px; }
+.album-note { margin: 0 0 9px; color: var(--soft); font-size: .78rem; line-height: 1.35; }
+.album-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 15px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font: 500 1.25rem/1.1 var(--serif);
+}
+.album-heading span { color: var(--gold); font: 750 .78rem/1 var(--sans); font-variant-numeric: tabular-nums; }
+.postcard { margin: 0 0 11px; padding: 6px 6px 8px; border-radius: 5px; background: #f6ecd4; color: #2a2118; box-shadow: 0 5px 16px #0000005c; }
+.postcard canvas { display: block; width: 100%; height: auto; border-radius: 2px; }
+.postcard figcaption { padding: 7px 3px 0; font-size: .8rem; line-height: 1.4; }
+.postcard figcaption strong { display: block; font: 500 1.12rem/1.15 var(--serif); }
+.postcard-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 15px; }
+.postcard-tile {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px 3px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--pane);
+  color: var(--cream);
+  font-size: .6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+.postcard-tile canvas, .postcard-tile .postcard-closed { display: block; width: 100%; aspect-ratio: 8 / 5; border-radius: 3px; }
+.postcard-tile .postcard-closed { display: grid; place-items: center; background: #0d2a33; color: var(--soft); font-size: 1rem; }
+.postcard-tile span:last-child { display: grid; place-items: center; min-height: 2.3em; overflow-wrap: anywhere; }
+.postcard-tile:disabled { color: var(--soft); opacity: .78; }
+.postcard-tile[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.postcard-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.goal-toast {
+  position: absolute;
+  top: calc(max(13px, env(safe-area-inset-top)) + 148px);
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: 86%;
+  margin: 0;
+  padding: 6px 11px;
+  border: 1px solid var(--jade);
+  border-radius: 7px;
+  background: #0b3b34e8;
+  color: #eafff3;
+  font-size: clamp(.68rem, 2.8vw, .76rem);
+  font-weight: 750;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
 .mixer {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 4ch;
@@ -627,4 +706,10 @@ noscript { position: absolute; z-index: 5; inset: 12px 12px auto; padding: 10px;
   .hud { padding-top: max(6px, env(safe-area-inset-top)); }
   .hud-row + .hud-row { margin-top: 4px; }
   .notice { top: calc(max(6px, env(safe-area-inset-top)) + 101px); }
+  .goal-toast { top: calc(max(6px, env(safe-area-inset-top)) + 135px); }
+  .install-button { padding-inline: 8px; }
+  #watch-opening, #open-album { max-width: 5.4rem; }
+  .results { gap: 8px 12px; padding: 9px 0 10px; margin-bottom: 9px; }
+  .dialog h2 { margin-bottom: 11px; }
+  .goal-list { margin-bottom: 9px; }
 }

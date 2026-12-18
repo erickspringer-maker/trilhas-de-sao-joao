@@ -15,6 +15,10 @@
       lintel: ["#ab7650", "#68432f", "#dfae72", "#79452f", "#efbe85", "#bc8758", "#6a422ea1"],
       pit: [signal.slate, signal.edge, signal.iron, signal.slate, signal.edge, signal.pit],
     },
+    // The stone footbridge of the old town, in the warm grey of its masonry.
+    bridge: {
+      lintel: ["#b6a892", "#7a6d5d", "#e0d3bd", "#877a69", "#efe4cf", "#c2b59f", "#5a4f45a1"],
+    },
     trail: {
       lintel: ["#a59a90", "#6f6661", "#d5cabd", "#7b716b", "#e6dccf", "#b3a89d", "#5d5450a1"],
       pit: ["#6a574a", "#43362e", "#57483e", "#4d4037", "#3a2f29", "#2a7890"],
@@ -84,9 +88,48 @@
       ctx.restore();
     }
 
-    function crate() {
+    function wheel(x, y, radius, rim, hub) {
+      ellipse(x, y, radius, radius, signal.edge);
+      ellipse(x, y, radius - 1.6, radius - 1.6, rim);
+      line([[x - radius + 2, y], [x + radius - 2, y]], signal.edge, 0.9);
+      line([[x, y - radius + 2], [x, y + radius - 2]], signal.edge, 0.9);
+      ellipse(x, y, radius * 0.3, radius * 0.3, hub);
+    }
+
+    // The station's luggage trolley: trunks on a low bed, as wide and as tall as
+    // the barricade, with the same jump arrow.
+    function trolley() {
+      footShadow(29);
+      for (const x of [-21, 21]) wheel(x, -6.4, 6.4, "#7b5237", signal.glint);
+      rectangle(-29.5, -15, 59, 5.4, 1, signal.edge);
+      rectangle(-28.4, -14.1, 56.8, 3.4, 0.6, "#a4744a");
+      // A leather trunk, a canvas suitcase and a hat box on top.
+      rectangle(-28, -32, 27, 17.6, 1.8, signal.edge);
+      rectangle(-26.7, -30.7, 24.4, 15.2, 1.1, "#7b4a2f");
+      rectangle(-26.7, -30.7, 24.4, 4, 1.1, "#94603d");
+      for (const x of [-21, -8]) line([[x, -30.7], [x, -15.6]], "#c79a4f", 1.5);
+      rectangle(-16.6, -25.4, 4.2, 3.4, 0.6, "#ecd07a");
+      rectangle(1, -29, 27, 14.6, 1.8, signal.edge);
+      rectangle(2.3, -27.7, 24.4, 12.2, 1.1, "#2f7376");
+      rectangle(2.3, -27.7, 24.4, 3.4, 1.1, "#44908f");
+      for (const x of [8.5, 20.5]) line([[x, -27.7], [x, -15.6]], "#ead8a8", 1.5);
+      ellipse(14, -33.4, 8.6, 4.8, signal.edge);
+      ellipse(14, -33.9, 7.4, 3.8, "#c9794a");
+      line([[7.2, -33.6], [20.8, -33.6]], "#f0dcae", 1);
+      ctx.save();
+      ctx.translate(0, -17);
+      ctx.scale(1.05, 1.53);
+      verticalSign(0, -1);
+      ctx.restore();
+    }
+
+    function crate(variant) {
       if (trail) {
         log();
+        return;
+      }
+      if (variant === "trolley") {
+        trolley();
         return;
       }
       // A low, solid barricade, with its jump arrow bolted to the striped beam.
@@ -194,9 +237,64 @@
         [tip, y], [shoulder, y + 7.5], [shoulder, y + 2.6], [tail, y + 2.6]], signal.white);
     }
 
-    function barrier(item, run) {
+    // A market stall of the old town behind the same closed face: striped awning,
+    // wooden posts and a counter with oranges.
+    function stall() {
+      rectangle(-29, -96, 58, 96, 2, "#2e211c");
+      for (const x of [-28, 28]) {
+        rectangle(x - 3.4, -99, 6.8, 99, 1, signal.edge);
+        rectangle(x - 2.2, -98, 4.4, 96, 0.6, "#8a5c3c");
+        line([[x - 1.2, -96], [x - 1.2, -4]], "#b98556", 0.9);
+      }
+      rectangle(-31.5, -109, 63, 15, 2.4, signal.edge);
+      for (let i = 0; i < 6; i += 1) {
+        const x = -30 + i * 10;
+        rectangle(x, -107.6, 10, 12.2, 0.4, i % 2 ? "#fff3d6" : "#f0bd4a");
+        ellipse(x + 5, -94.6, 5, 3.4, signal.edge);
+        ellipse(x + 5, -95.4, 4, 2.6, i % 2 ? "#fff3d6" : "#f0bd4a");
+      }
+      line([[-30, -107], [30, -107]], "#fffbe9", 0.9);
+      rectangle(-30.5, -19, 61, 19, 1.4, signal.edge);
+      rectangle(-29.2, -17.8, 58.4, 16.4, 0.8, "#9a6a43");
+      for (const x of [-19.5, 0, 19.5]) {
+        rectangle(x - 8.6, -15.4, 17.2, 11.6, 1, "#5f3f2b");
+        for (const [dx, dy] of [[-4.4, -11.4], [0, -12], [4.4, -11.4], [-2.2, -7.6], [2.2, -7.6]]) {
+          ellipse(x + dx, dy, 2.5, 2.5, "#f08c26");
+          ellipse(x + dx - 0.7, dy - 0.8, 0.9, 0.9, "#ffd08a");
+        }
+      }
+    }
+
+    // An ore cart from the gold mine. It carries the same closed face on its front.
+    function oreCart() {
+      // The heap above the rim, with gold in the rock.
+      polygon([[-30, -88], [-22, -100], [-9, -107], [5, -110], [18, -102], [30, -88]], signal.edge);
+      polygon([[-28, -88], [-21, -98], [-9, -105], [5, -108], [17, -100], [28, -88]], "#5d4c40");
+      polygon([[-21, -98], [-9, -105], [5, -108], [0, -99], [-12, -95]], "#7a6656");
+      for (const [x, y, size] of [[-14, -98, 2.6], [3, -103, 3], [14, -96, 2.4], [-3, -94, 2], [22, -91, 1.8]]) {
+        ellipse(x, y, size, size * 0.8, "#f1c545");
+        ellipse(x - size * 0.3, y - size * 0.3, size * 0.4, size * 0.3, "#fff2b8");
+      }
+      // The iron tub, wider at the rim than the face it carries.
+      polygon([[-32, -91], [32, -91], [27, -12], [-27, -12]], signal.edge);
+      polygon([[-30.4, -89.4], [30.4, -89.4], [25.6, -13.6], [-25.6, -13.6]], "#46525d");
+      rectangle(-32.5, -93, 65, 5.4, 1.2, signal.edge);
+      rectangle(-31.2, -92, 62.4, 3.2, 0.7, "#75838d");
+      for (const x of [-29, 29]) for (const y of [-78, -56, -34]) bolt(x * (1 - (y + 90) * 0.002), y);
+      // Axle, wheels and the buffer under the tub.
+      rectangle(-26, -12.5, 52, 5, 1, signal.edge);
+      rectangle(-5.5, -10.5, 11, 7, 1.2, signal.edge);
+      rectangle(-4.2, -9.4, 8.4, 4.6, 0.7, "#8d98a0");
+      for (const x of [-21, 21]) wheel(x, -8.2, 8.2, "#5b6670", "#c5ced4");
+    }
+
+    function barrier(item, run, variant) {
       footShadow(30);
-      if (trail) {
+      if (variant === "stall") {
+        stall();
+      } else if (variant === "cart") {
+        oreCart();
+      } else if (trail) {
         // A quartzite boulder as wide and as tall as the wall. The X and the arrows are the same.
         polygon([[-30, 0], [-32, -38], [-28, -79], [-17, -101], [3, -107], [21, -98], [31, -66], [30, 0]], "#3e3734");
         polygon([[-28, -1], [-30, -38], [-26, -78], [-16, -99], [3, -105], [20, -96], [29, -65], [28, -1]], "#b3a79d");
@@ -214,7 +312,8 @@
       rectangle(-26, -90, 52, 73, 1, signal.darkRed);
       rectangle(-23, -87, 46, 48, 1, signal.red);
       polygon([[-23, -87], [23, -87], [23, -83], [-23, -54]], "#ff593d60");
-      for (const x of trail ? [] : [-26, 26]) {
+      const framed = !trail && !variant;
+      for (const x of framed ? [-26, 26] : []) {
         rectangle(x - 3.5, -102, 7, 101, 1, signal.edge);
         rectangle(x - 2, -100, 4, 96, 0.5, signal.iron);
         line([[x - 1.5, -99], [x - 1.5, -4]], signal.glint, 0.9);
@@ -225,7 +324,7 @@
         rectangle(x - 2.7, -105.6, 5.4, 5.6, 1.4, signal.scarlet);
         line([[x - 1.6, -104.2], [x + 1.6, -104.2]], signal.white, 1);
       }
-      if (!trail) {
+      if (framed) {
         rail(-101, 15);
         rail(-18, 14);
       }
@@ -260,7 +359,8 @@
       return t * t * (3 - 2 * t);
     }
 
-    function arch(item, distance, run) {
+    function arch(item, distance, run, variant) {
+      const lintel = (looks[variant] ?? tones).lintel;
       const near = item.z - distance;
       const far = near + item.length;
       if (near <= -3.45) return;
@@ -287,23 +387,23 @@
       for (const offset of [left, right - pier]) {
         stonePier(offset, offset + pier, far - depth, far, crown);
       }
-      sidePanel(left, near, far, clear, crown, tones.lintel[0]);
-      sidePanel(right, near, far, clear, crown, tones.lintel[1]);
+      sidePanel(left, near, far, clear, crown, lintel[0]);
+      sidePanel(right, near, far, clear, crown, lintel[1]);
       // The central roof and lintel cut away progressively as Lia arrives.
       // Keep the two stone jambs and the shoulder of each beam for depth.
       for (const offset of [left, right - pier]) {
-        trackFace(offset, offset + pier, near, far, crown, crown, tones.lintel[2]);
+        trackFace(offset, offset + pier, near, far, crown, crown, lintel[2]);
         stonePier(offset, offset + pier, near, near + depth, crown);
-        panel(offset - 0.012, offset + pier + 0.012, near, clear, crown, tones.lintel[3]);
-        panel(offset - 0.016, offset + pier + 0.016, near, crown - 0.075, crown, tones.lintel[4]);
+        panel(offset - 0.012, offset + pier + 0.012, near, clear, crown, lintel[3]);
+        panel(offset - 0.016, offset + pier + 0.016, near, crown - 0.075, crown, lintel[4]);
       }
       if (cut < 1) {
         ctx.globalAlpha = opacity * (1 - cut);
-        trackFace(left + pier, right - pier, near, far, crown, crown, tones.lintel[5]);
+        trackFace(left + pier, right - pier, near, far, crown, crown, lintel[5]);
         const [x, y, scale] = project(item.lane, near, clear + 0.28);
         const unit = meter() * scale;
         for (let seam = far - 0.3; seam > near; seam -= 0.56) {
-          line([project(left + pier, seam, crown), project(right - pier, seam, crown)], tones.lintel[6], unit * 0.019);
+          line([project(left + pier, seam, crown), project(right - pier, seam, crown)], lintel[6], unit * 0.019);
         }
         const inset = pier + 0.082;
         polygon([

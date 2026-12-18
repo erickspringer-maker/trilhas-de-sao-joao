@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="simulation.js"></script>
   <script defer src="routes.js"></script>
+  <script defer src="goals.js"></script>
   <script defer src="train.js"></script>
   <script defer src="wagons.js"></script>
   <script defer src="skylife.js"></script>
@@ -133,6 +134,7 @@
         </div>
       </div>
       <div class="notice" id="notice" aria-hidden="true" hidden></div>
+      <p class="goal-toast" id="goal-toast" role="status" hidden></p>
       <p class="visually-hidden" id="hint-announcement" aria-live="assertive" aria-atomic="true"></p>
       <p class="visually-hidden" id="announcement" role="status"></p>
 
@@ -152,7 +154,7 @@
       </div>
 
       <section class="panel intro" id="intro" aria-labelledby="game-title">
-        <p class="app-version" id="app-version">Versão 0.15.0</p>
+        <p class="app-version" id="app-version">Versão 0.16.0</p>
         <div class="intro-content">
           <p class="eyebrow"><svg aria-hidden="true"><use id="route-emblem" href="#ic-train"/></svg> <span id="route-place">São João del-Rei · MG</span></p>
           <h1 id="game-title">Trilhas de<br><em>São João</em></h1>
@@ -166,6 +168,7 @@
           <div class="intro-actions">
             <button type="button" class="primary-button" id="start">Jogar <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
             <button type="button" class="install-button" id="watch-opening">Ver abertura</button>
+            <button type="button" class="install-button" id="open-album">Metas e álbum</button>
             <button type="button" class="install-button" id="install-app" hidden>Instalar jogo</button>
           </div>
           <p class="install-hint" id="install-hint" role="status" hidden></p>
@@ -218,9 +221,30 @@
             <div><dt>Pepitas</dt><dd id="result-nuggets">0</dd></div>
             <div><dt>Diamantes</dt><dd id="result-diamonds">0</dd></div>
           </dl>
+          <ul class="goal-list" id="result-goals" aria-label="Metas"></ul>
+          <p class="postcard-news" id="postcard-news" hidden></p>
           <button type="button" class="primary-button revive-button" id="revive" hidden><span>Continuar por <b id="revive-cost">3</b> diamantes</span> <svg aria-hidden="true"><use href="#ic-diamond"/></svg></button>
           <button type="button" class="primary-button" id="restart">Jogar de novo <svg aria-hidden="true"><use href="#ic-right"/></svg></button>
-          <button type="button" class="text-button" id="finish-menu">Voltar ao início</button>
+          <div class="dialog-links">
+            <button type="button" class="text-button" id="finish-album">Metas e álbum</button>
+            <button type="button" class="text-button" id="finish-menu">Voltar ao início</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel curtain" id="album" aria-labelledby="album-title" hidden>
+        <div class="dialog album-dialog">
+          <h2 id="album-title">Metas e álbum</h2>
+          <p class="album-note">Cumpra as três metas para ganhar um postal.</p>
+          <ul class="goal-list" id="album-goals" aria-label="Metas"></ul>
+          <h3 class="album-heading">Postais <span id="album-count">0 de 7</span></h3>
+          <p class="album-note">Cada cartão de viagem completo abre um postal da trilha.</p>
+          <figure class="postcard" id="postcard" hidden>
+            <canvas id="postcard-picture" width="480" height="300" aria-hidden="true"></canvas>
+            <figcaption><strong id="postcard-title"></strong> <span id="postcard-text"></span></figcaption>
+          </figure>
+          <div class="postcard-grid" id="postcard-grid"></div>
+          <button type="button" class="primary-button" id="album-close">Voltar</button>
         </div>
       </section>
       <noscript>Ative o JavaScript no navegador para jogar.</noscript>

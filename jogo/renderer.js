@@ -290,6 +290,8 @@
     };
     // Looks chosen by the scene of the current route. Sizes and positions never change.
     let obstacles = obstacleLooks.city;
+    let variants = null;
+    let routeId = globalThis.TrilhasSim.DEFAULT_ROUTE;
     let deck = DECKS.wood;
     let cars = wagons;
 
@@ -464,13 +466,29 @@
       }
     }
 
+    // What this obstacle looks like in its district, if the trail gives it a look of its own.
+    function variantOf(item) {
+      const places = variants?.[item.kind];
+      return places ? places[globalThis.TrilhasSim.districtAt(item.z, routeId)] : null;
+    }
+
+    // Drawing only: an obstacle that rolls towards the runner is seen further away than
+    // it stands, and reaches her exactly where the rules have always kept it.
+    function seenAt(item, distance, reducedMotion) {
+      const ahead = item.z - distance;
+      if (ahead <= 0 || reducedMotion) return item.z;
+      const approach = variantOf(item)?.approach;
+      return approach ? item.z + ahead * approach : item.z;
+    }
+
     function entity(item, run, seconds, reducedMotion) {
       const distance = run.distance;
+      const variant = variantOf(item)?.look;
       if (item.kind === "arch") {
-        obstacles.arch(item, distance, run);
+        obstacles.arch(item, distance, run, variant);
         return;
       }
-      const depth = item.z - distance;
+      const depth = seenAt(item, distance, reducedMotion) - distance;
       // Drawing only: the nuggets left by the train drop into place as they come near.
       const drop = item.bonus && !reducedMotion ? Math.max(0, depth - 14) * 0.11 : 0;
       const [x, y, factor] = project(item.lane, depth, (item.elevation ?? 0) + drop);
@@ -493,9 +511,9 @@
       } else if (item.kind === "sword" || item.kind === "magnet" || item.kind === "giant") {
         powers.pickup(item.kind, seconds, reducedMotion);
       } else if (item.kind === "crate") {
-        obstacles.crate();
+        obstacles.crate(variant);
       } else {
-        obstacles.barrier(item, run);
+        obstacles.barrier(item, run, variant);
       }
       ctx.restore();
     }
@@ -759,6 +777,8 @@
       scene = sceneFor(route);
       const skin = scene.skin ?? {};
       obstacles = obstacleLooks[skin.obstacles] ?? obstacleLooks.city;
+      routeId = route;
+      variants = globalThis.TrilhasRoutes?.byId(route).variants ?? null;
       deck = DECKS[skin.deck] ?? DECKS.wood;
       cars = skin.wagon ?? wagons;
       symbols = stampSets[route] ?? stampSets[globalThis.TrilhasSim.DEFAULT_ROUTE];
@@ -775,7 +795,9 @@
 
       const visible = run.entities
         .filter((item) => item.z + (item.length ?? 0) > distance - 3.9 && item.z < distance + (isWagon(item) ? 124 : globalThis.TrilhasSim.PICKUP_RANGE))
-        .sort((a, b) => b.z - a.z);
+        .map((item) => [seenAt(item, distance, reducedMotion), item])
+        .sort((a, b) => b[0] - a[0])
+        .map((pair) => pair[1]);
       for (const item of visible) {
         if (item.kind === "gap") obstacles.gap(item, distance);
         if (item.kind === "ramp") ramp(item, distance);
